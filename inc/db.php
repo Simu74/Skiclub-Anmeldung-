@@ -187,6 +187,42 @@ function migrate(PDO $pdo): void
         PRAGMA user_version = 4;
         SQL);
     }
+    // Mehrere Elternteile pro Familie. Bewusst ohne user_version (an der Tabelle erkannt),
+    // damit sich diese Änderung nicht mit anderen Datenbank-Änderungen in die Quere kommt.
+    if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'parents'")->fetchColumn()) {
+        $pdo->exec(<<<SQL
+        BEGIN;
+        CREATE TABLE parents (
+            id INTEGER PRIMARY KEY,
+            family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+            name TEXT NOT NULL DEFAULT '',
+            phone TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL DEFAULT '',
+            token TEXT NOT NULL UNIQUE,
+            notify INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX parents_family ON parents(family_id);
+        -- Bisheriger Familienlink wird zum Link des ersten Elternteils: alte Links und Cookies gehen weiter
+        INSERT INTO parents (family_id, phone, token) SELECT id, phone, token FROM families;
+
+        -- Wer hat an- oder abgemeldet (nur bei Änderungen des Status nachgeführt)
+        ALTER TABLE registrations ADD COLUMN by_parent_id INTEGER REFERENCES parents(id) ON DELETE SET NULL;
+        ALTER TABLE registrations ADD COLUMN by_at TEXT;
+        -- Wer fährt: Kontakt dieses Elternteils wird bei den Fahrgelegenheiten gezeigt
+        ALTER TABLE drivers ADD COLUMN parent_id INTEGER REFERENCES parents(id) ON DELETE SET NULL;
+        UPDATE drivers SET parent_id = (SELECT p.id FROM parents p WHERE p.family_id = drivers.family_id);
+
+        -- «Zuständig in dieser Woche»: week = Montag der Woche (Y-m-d)
+        CREATE TABLE parent_duty (
+            family_id INTEGER NOT NULL REFERENCES families(id) ON DELETE CASCADE,
+            week TEXT NOT NULL,
+            parent_id INTEGER NOT NULL REFERENCES parents(id) ON DELETE CASCADE,
+            PRIMARY KEY (family_id, week)
+        );
+        COMMIT;
+        SQL);
+    }
     // Einstufungen der Kinder: Namen und Farben legt der Admin fest.
     // Bewusst unabhängig von user_version, damit es sich nicht mit anderen Erweiterungen überschneidet.
     $hasLevels = $pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'skill_levels'")->fetchColumn();

@@ -51,6 +51,11 @@ function import_families(array $rows, bool $apply): array
         'emerg' => col_index($head, ['Notfallnummer', 'Notfall']),
         'health' => col_index($head, ['Hinweise', 'Gesundheit', 'Allergien']),
         'active' => col_index($head, ['Aktiv']),
+        'p1name' => col_index($head, ['Elternteil 1']),
+        'p1mail' => col_index($head, ['E-Mail', 'E-Mail Elternteil 1']),
+        'p2name' => col_index($head, ['Elternteil 2']),
+        'p2phone' => col_index($head, ['Telefon Elternteil 2']),
+        'p2mail' => col_index($head, ['E-Mail Elternteil 2']),
     ];
     if ($c['fam'] === null) {
         $rep['errors'][] = 'Die Spalte «Familie» fehlt. Am einfachsten zuerst exportieren und diese Datei als Vorlage nehmen.';
@@ -58,7 +63,13 @@ function import_families(array $rows, bool $apply): array
     }
     $get = fn($r, $k) => $c[$k] === null ? '' : trim((string)($r[$c[$k]] ?? ''));
     $fams = [];
-    foreach ($pdo->query('SELECT * FROM families') as $f) $fams[mb_strtolower($f['name'])][] = $f;
+    $pb = parents_by_family();
+    foreach ($pdo->query('SELECT * FROM families') as $f) {
+        // Telefon der Familie = Telefon des ersten Elternteils
+        $f['parents'] = $pb[$f['id']] ?? [];
+        $f['phone'] = $f['parents'][0]['phone'] ?? '';
+        $fams[mb_strtolower($f['name'])][] = $f;
+    }
     $kidsBy = [];
     foreach ($pdo->query('SELECT * FROM kids') as $k) $kidsBy[$k['family_id']][mb_strtolower($k['first_name'])] = $k;
     $newFams = [];   // in der Vorschau: Familien, die erst neu angelegt würden
@@ -79,7 +90,7 @@ function import_families(array $rows, bool $apply): array
         $fam = null;
         if (count($cand) === 1) $fam = $cand[0];
         elseif (count($cand) > 1) {
-            foreach ($cand as $f) if ($phone !== '' && normalize_phone($f['phone']) === normalize_phone($phone)) $fam = $f;
+            foreach ($cand as $f) foreach ($f['parents'] as $p) if ($phone !== '' && normalize_phone($p['phone']) === normalize_phone($phone)) $fam = $f;
             if (!$fam) { $rep['errors'][] = "Zeile $line: Es gibt mehrere Familien «{$name}». Bitte Telefonnummer angeben."; continue; }
         }
         if (!$fam) {
@@ -89,16 +100,39 @@ function import_families(array $rows, bool $apply): array
                 $rep['fam_new']++;
                 $fid = 0;
                 if ($apply) {
-                    $pdo->prepare('INSERT INTO families (name, phone, token) VALUES (?, ?, ?)')->execute([$name, $phone, bin2hex(random_bytes(16))]);
-                    $fid = (int)$pdo->lastInsertId();
+                    $fid = add_family($name, $phone);
                 }
-                $fam = ['id' => $fid ?: -count($newFams) - 1, 'name' => $name, 'phone' => $phone];
+                $fam = ['id' => $fid ?: -count($newFams) - 1, 'name' => $name, 'phone' => $phone, 'parents' => $fid ? family_parents($fid) : []];
                 $newFams[$key] = $fam;
                 $fams[$key] = [$fam];
             }
-        } elseif ($phone !== '' && normalize_phone($phone) !== normalize_phone($fam['phone']) && !isset($phoneDone[$fam['id']])) {
+        } elseif ($phone !== '' && normalize_phone($phone) !== normalize_phone($fam['phone']) && !isset($phoneDone[$fam['id']]) && !empty($fam['parents'])) {
             $rep['fam_upd']++;
-            if ($apply) $pdo->prepare('UPDATE families SET phone = ? WHERE id = ?')->execute([$phone, $fam['id']]);
+            if ($apply) $pdo->prepare('UPDATE parents SET phone = ? WHERE id = ?')->execute([$phone, $fam['parents'][0]['id']]);
+        }
+        // Elternteile 1 und 2 (Name, E-Mail, Telefon 2) aus der ersten Zeile der Familie
+        if (!isset($phoneDone[$fam['id']])) {
+            $p1 = $fam['parents'][0] ?? null;
+            $upd1 = [];
+            if ($p1 && ($v = $get($r, 'p1name')) !== '' && $v !== $p1['name']) $upd1['name'] = $v;
+            if ($p1 && ($v = clean_email($get($r, 'p1mail'))) !== '' && $v !== $p1['email']) $upd1['email'] = $v;
+            if ($upd1) {
+                $rep['fam_upd']++;
+                if ($apply) $pdo->prepare('UPDATE parents SET ' . implode(', ', array_map(fn($k) => "$k = ?", array_keys($upd1))) . ' WHERE id = ?')
+                    ->execute([...array_values($upd1), $p1['id']]);
+            }
+            $n2 = $get($r, 'p2name'); $t2 = $get($r, 'p2phone'); $m2 = clean_email($get($r, 'p2mail'));
+            if ($n2 !== '' || $t2 !== '' || $m2 !== '') {
+                $p2 = $fam['parents'][1] ?? null;
+                if (!$p2) {
+                    $rep['fam_upd']++;
+                    if ($apply && $fam['id'] > 0) add_parent((int)$fam['id'], $n2, $t2, $m2);
+                } elseif (($n2 !== '' && $n2 !== $p2['name']) || ($t2 !== '' && normalize_phone($t2) !== normalize_phone($p2['phone'])) || ($m2 !== '' && $m2 !== $p2['email'])) {
+                    $rep['fam_upd']++;
+                    if ($apply) $pdo->prepare('UPDATE parents SET name = ?, phone = ?, email = ? WHERE id = ?')
+                        ->execute([$n2 !== '' ? $n2 : $p2['name'], $t2 !== '' ? $t2 : $p2['phone'], $m2 !== '' ? $m2 : $p2['email'], $p2['id']]);
+                }
+            }
         }
         $phoneDone[$fam['id']] = true;
         if ($first === '') continue;   // nur Familie ohne Kind
@@ -241,7 +275,7 @@ layout_head('Import', admin_nav(), 'saison.php');
     </ul>
   <?php else: ?>
     <ul>
-      <li><b><?= $report['fam_new'] ?></b> Familien neu, <b><?= $report['fam_upd'] ?></b> mit neuer Telefonnummer</li>
+      <li><b><?= $report['fam_new'] ?></b> Familien neu, <b><?= $report['fam_upd'] ?></b> mit geänderten Angaben zu den Eltern</li>
       <li><b><?= $report['kid_new'] ?></b> Kinder neu, <b><?= $report['kid_upd'] ?></b> Kinder geändert</li>
       <li><?= $report['same'] ?> Kinder bleiben gleich</li>
     </ul>
@@ -271,7 +305,7 @@ layout_head('Import', admin_nav(), 'saison.php');
     <p>So geht's:</p>
     <ol>
       <li><a href="families.php?export=1">Familien als Excel exportieren</a> und als Vorlage nehmen.</li>
-      <li>Pro Kind eine Zeile: <b>Familie</b>, Telefon Eltern, <b>Vorname</b>, <b>Jahrgang</b>, Stufe (z.B. «<?= e(skill_name(skill_max())) ?>»), Notfallnummer, Hinweise, Aktiv (ja/nein).</li>
+      <li>Pro Kind eine Zeile: <b>Familie</b>, Telefon Eltern, <b>Vorname</b>, <b>Jahrgang</b>, Stufe (z.B. «<?= e(skill_name(skill_max())) ?>»), Notfallnummer, Hinweise, Aktiv (ja/nein). Freiwillig: Elternteil 1, E-Mail, Elternteil 2, Telefon Elternteil 2, E-Mail Elternteil 2 (es zählt die erste Zeile der Familie).</li>
       <li>Datei speichern und hier hochladen. Bestehende Familien und Kinder werden am Namen erkannt und ergänzt.</li>
     </ol>
   <?php endif ?>

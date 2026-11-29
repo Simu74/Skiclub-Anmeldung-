@@ -36,9 +36,160 @@ function base_url(): string
     return ($https ? 'https' : 'http') . '://' . $host . $dir;
 }
 
-function family_link(array $family): string
+/** Persönlicher Link eines Elternteils (jeder Elternteil hat seinen eigenen). */
+function parent_link(array $parent): string
 {
-    return base_url() . '/?f=' . $family['token'];
+    return base_url() . '/?f=' . $parent['token'];
+}
+
+const MAX_PARENTS = 4;
+
+/** Elternteil zum Link-Token, mit Familienname als family_name. */
+function parent_by_token(string $token): ?array
+{
+    if (!preg_match('/^[a-f0-9]{32}$/', $token)) {
+        return null;
+    }
+    $st = db()->prepare('SELECT p.*, f.name AS family_name FROM parents p JOIN families f ON f.id = p.family_id WHERE p.token = ?');
+    $st->execute([$token]);
+    return $st->fetch() ?: null;
+}
+
+/** Alle Elternteile einer Familie (der zuerst erfasste zuerst). */
+function family_parents(int $familyId): array
+{
+    $st = db()->prepare('SELECT * FROM parents WHERE family_id = ? ORDER BY id');
+    $st->execute([$familyId]);
+    return $st->fetchAll();
+}
+
+/** Alle Elternteile, nach Familie gruppiert. */
+function parents_by_family(): array
+{
+    $by = [];
+    foreach (db()->query('SELECT * FROM parents ORDER BY id') as $p) {
+        $by[$p['family_id']][] = $p;
+    }
+    return $by;
+}
+
+function add_parent(int $familyId, string $name = '', string $phone = '', string $email = ''): array
+{
+    $token = bin2hex(random_bytes(16));
+    db()->prepare('INSERT INTO parents (family_id, name, phone, email, token) VALUES (?, ?, ?, ?, ?)')
+        ->execute([$familyId, mb_substr(trim($name), 0, 60), mb_substr(trim($phone), 0, 40), clean_email($email), $token]);
+    return ['id' => (int)db()->lastInsertId(), 'family_id' => $familyId, 'name' => trim($name), 'phone' => trim($phone), 'email' => clean_email($email), 'token' => $token];
+}
+
+/** Neue Familie mit erstem Elternteil. families.token wird nicht mehr gebraucht, ist aber Pflichtfeld. */
+function add_family(string $name, string $phone = ''): int
+{
+    db()->prepare('INSERT INTO families (name, phone, token) VALUES (?, ?, ?)')->execute([trim($name), trim($phone), bin2hex(random_bytes(16))]);
+    $fid = (int)db()->lastInsertId();
+    add_parent($fid, '', $phone);
+    return $fid;
+}
+
+function clean_email(string $email): string
+{
+    $email = trim($email);
+    return filter_var($email, FILTER_VALIDATE_EMAIL) ? mb_substr($email, 0, 120) : '';
+}
+
+/** Name eines Elternteils für die Anzeige, z.B. «Anna» oder «Familie Imhof», wenn kein Name erfasst ist. */
+function parent_name(array $parent, string $familyName = ''): string
+{
+    if (trim($parent['name'] ?? '') !== '') {
+        return $parent['name'];
+    }
+    return 'Familie ' . ($familyName !== '' ? $familyName : ($parent['family_name'] ?? ''));
+}
+
+/** Telefonnummer der Familie für WhatsApp: die des zuständigen, sonst des ersten Elternteils mit Nummer. */
+function first_phone(array $parents, ?int $preferId = null): ?array
+{
+    foreach ($parents as $p) {
+        if ($preferId && (int)$p['id'] === $preferId && $p['phone'] !== '') return $p;
+    }
+    foreach ($parents as $p) {
+        if ($p['phone'] !== '') return $p;
+    }
+    return null;
+}
+
+/** Wer ist in der Woche von $date für die Familie zuständig? parent_id oder null. */
+function duty_parent(int $familyId, string $date): ?int
+{
+    $st = db()->prepare('SELECT parent_id FROM parent_duty WHERE family_id = ? AND week = ?');
+    $st->execute([$familyId, week_of($date)[0]]);
+    $v = $st->fetchColumn();
+    return $v ? (int)$v : null;
+}
+
+/** Zuständigkeiten aller Familien für die Wochen der Events: [family_id][week] => parent_id */
+function duty_map(): array
+{
+    $map = [];
+    foreach (db()->query("SELECT * FROM parent_duty WHERE week >= date('now', '-7 days')") as $d) {
+        $map[$d['family_id']][$d['week']] = (int)$d['parent_id'];
+    }
+    return $map;
+}
+
+/**
+ * E-Mail senden (PHP mail(), bei alwaysdata und den meisten Hostings vorhanden).
+ * Absender: config «mail_from», sonst noreply@<Domain>. Gibt false zurück, wenn es nicht geklappt hat.
+ */
+function send_mail(string $to, string $subject, string $body): bool
+{
+    global $config;
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL) || !function_exists('mail')) {
+        return false;
+    }
+    $host = preg_replace('/^www\./', '', parse_url(base_url(), PHP_URL_HOST) ?: 'localhost');
+    $from = $config['mail_from'] ?? '';
+    if ($from === '') {
+        $from = 'noreply@' . $host;
+    }
+    $headers = [
+        'From' => '=?UTF-8?B?' . base64_encode($config['site_name']) . '?= <' . $from . '>',
+        'MIME-Version' => '1.0',
+        'Content-Type' => 'text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding' => '8bit',
+    ];
+    if (!empty($config['mail_disabled'])) {
+        return false;
+    }
+    return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $body, $headers);
+}
+
+/**
+ * Kurze Info an die anderen Elternteile, wenn jemand Kinder an- oder abmeldet.
+ * $changes = ['Lena' => 'angemeldet', 'Noah' => 'abgemeldet (Krank)']
+ */
+function notify_other_parents(array $by, array $event, array $changes): void
+{
+    global $config;
+    if (!$changes) {
+        return;
+    }
+    $who = parent_name($by);
+    $lines = [];
+    foreach ($changes as $kid => $what) {
+        $lines[] = "- $kid: $what";
+    }
+    foreach (family_parents((int)$by['family_id']) as $p) {
+        if ((int)$p['id'] === (int)$by['id'] || !$p['notify'] || $p['email'] === '') {
+            continue;
+        }
+        $body = "Hallo " . parent_name($p, $by['family_name']) . "\n\n"
+            . "$who hat für «{$event['title']}» am " . fmt_date($event['date']) . " geändert:\n"
+            . implode("\n", $lines) . "\n\n"
+            . "Alle Anmeldungen ansehen: " . parent_link($p) . "\n\n"
+            . "Diese Info abschalten: Link öffnen › «Meine Kinder» › «Info per E-Mail».\n"
+            . $config['site_name'];
+        send_mail($p['email'], 'An-/Abmeldung: ' . $event['title'] . ' ' . fmt_date($event['date']), $body);
+    }
 }
 
 function redirect(string $url): never

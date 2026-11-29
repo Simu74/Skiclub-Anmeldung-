@@ -9,6 +9,10 @@ Einfache Web-App, mit der Eltern ihre Kinder für Trainings und Rennen anmelden 
 - Fahrgelegenheit anbieten: Anzahl freie Plätze und Abfahrt/Treffpunkt
 - Infos zum Event (formatierter Text) und Anhänge wie die Ausschreibung ansehen
 - Notfallnummer und Gesundheitshinweise pflegen (sehen nur Leiter)
+- **Mehrere Elternteile pro Familie** (z.B. getrennte Eltern): Jeder Elternteil hat einen eigenen Link für dieselben Kinder. Unter «Eltern» lädt man den anderen Elternteil ein, oder die Leitung erfasst ihn unter Familien.
+- Alle Elternteile sehen alle An- und Abmeldungen, mit «angemeldet von …»
+- Freiwillig «Zuständig in dieser Woche»: Die Erinnerung vor dem Anmeldeschluss geht dann an diesen Elternteil
+- Info per E-Mail, wenn ein anderer Elternteil an- oder abmeldet (abschaltbar)
 - Abmelden auf dem Gerät (z.B. geteiltes Handy)
 
 **Leiter**
@@ -24,6 +28,8 @@ Einfache Web-App, mit der Eltern ihre Kinder für Trainings und Rennen anmelden 
 - Saison vorbereiten: Termine als Serie aus einer Vorlage erstellen (Entwürfe), damit sich die Leiter früh eintragen können
 - Leiterplan: sieht pro Event eingetragene / benötigte Leiter (Bedarf aus Anmeldungen, Gruppen oder fix), ergänzt oder streicht Leiter, «Leiter gesucht» per WhatsApp
 - Gruppen automatisch nach Stufe einteilen (eingetragene Leiter werden den Gruppen automatisch zugeteilt), Kinder verschieben, Leiter ändern
+- Pro Familie mehrere Elternteile mit eigenem Link, zwei bestehende Familien verknüpfen (gleichnamige Kinder werden zusammengeführt)
+- Familien ohne Antwort per WhatsApp (an den zuständigen Elternteil) oder gesammelt per E-Mail erinnern
 - Familien und Kinder erfassen (übersichtliche Liste mit Suche, Details zum Aufklappen), Stufe setzen, Rückmeldungen der Leiter übernehmen
 - Excel-Export und -Import für Familien/Kinder und den Leiterplan (mit Vorschau vor dem Übernehmen; ohne PHP-Erweiterung «zip» als CSV)
 - WhatsApp-Vorlagen: Einladung (inkl. Infotext), Erinnerung, Gruppenliste, Indoor, Findet statt, Absage
@@ -69,6 +75,8 @@ Neue Version per FTP hochladen und dabei den Ordner `data/` und eine eventuelle 
 Beim Update auf die Version mit Rollen werden bestehende Admins zu **Admin** und alle anderen Leiter zu **Hauptleiter**, damit niemand Rechte verliert. Danach unter **Team** die Rollen anpassen.
 
 Der Name der App steht in `config.php` unter `site_name`. Steht dort noch der alte Name «Skiklub Nachwuchs», zeigt die App automatisch «Anmeldungsportal JO SCGK».
+
+Beim Update auf die Version mit mehreren Elternteilen wird aus jeder Familie ein erster Elternteil mit dem bisherigen Link und der bisherigen Handynummer. Alle verschickten Links funktionieren weiter. E-Mails verschickt die App mit der PHP-Funktion `mail()` (bei alwaysdata vorhanden); Absender und Ausschalten in `config.php` (siehe `config.sample.php`).
 
 Anhänge liegen in `data/uploads/` und sind wie die Datenbank vor direktem Zugriff geschützt. Erlaubt das Hosting kleinere Uploads als 10 MB, gilt dessen Grenze (`upload_max_filesize` in den PHP-Einstellungen).
 

@@ -13,9 +13,7 @@ if (is_post()) {
         case 'add_family':
             $name = trim((string)$_POST['name']);
             if ($name !== '') {
-                $pdo->prepare('INSERT INTO families (name, phone, token) VALUES (?, ?, ?)')
-                    ->execute([$name, trim((string)$_POST['phone']), bin2hex(random_bytes(16))]);
-                $fid = (int)$pdo->lastInsertId();
+                $fid = add_family($name, trim((string)$_POST['phone']));
                 // Kinder zeilenweise: "Lena 2018"
                 foreach (preg_split('/\R/', (string)($_POST['kids'] ?? '')) as $line) {
                     if (preg_match('/^\s*(.+?)[\s,]+(\d{4})\s*$/u', $line, $m)) {
@@ -26,9 +24,75 @@ if (is_post()) {
             }
             redirect('families.php#f' . $fid);
         case 'edit_family':
-            $pdo->prepare('UPDATE families SET name = ?, phone = ? WHERE id = ?')->execute([trim((string)$_POST['name']), trim((string)$_POST['phone']), $fid]);
+            $pdo->prepare('UPDATE families SET name = ? WHERE id = ?')->execute([trim((string)$_POST['name']), $fid]);
             flash('Gespeichert.');
             break;
+        case 'add_parent':
+            if (count(family_parents($fid)) >= MAX_PARENTS) {
+                flash('Höchstens ' . MAX_PARENTS . ' Elternteile pro Familie.');
+            } elseif (trim((string)$_POST['name']) === '') {
+                flash('Bitte einen Namen eingeben.');
+            } else {
+                add_parent($fid, (string)$_POST['name'], (string)$_POST['phone'], (string)($_POST['email'] ?? ''));
+                flash('Elternteil hinzugefügt. Jetzt den eigenen Link per WhatsApp senden.');
+            }
+            break;
+        case 'edit_parent':
+            $pdo->prepare('UPDATE parents SET name = ?, phone = ?, email = ? WHERE id = ? AND family_id = ?')->execute([
+                trim(mb_substr((string)$_POST['name'], 0, 60)), trim(mb_substr((string)$_POST['phone'], 0, 40)),
+                clean_email((string)($_POST['email'] ?? '')), (int)$_POST['parent_id'], $fid]);
+            flash('Gespeichert.');
+            break;
+        case 'delete_parent':
+            if (count(family_parents($fid)) < 2) {
+                flash('Der letzte Elternteil kann nicht entfernt werden. Sonst die ganze Familie löschen.');
+            } else {
+                $pdo->prepare('DELETE FROM parents WHERE id = ? AND family_id = ?')->execute([(int)$_POST['parent_id'], $fid]);
+                flash('Elternteil entfernt. Sein Link funktioniert nicht mehr.');
+            }
+            break;
+        case 'merge_family':
+            // Zwei Familien verknüpfen, z.B. wenn getrennte Eltern je eine eigene Familie hatten.
+            // Elternteile, Kinder (gleicher Vorname = dasselbe Kind) und Anmeldungen wandern zu $target.
+            $target = (int)($_POST['target_id'] ?? 0);
+            if ($target === $fid || !$target || empty($_POST['confirm'])) {
+                flash('Bitte die andere Familie wählen und das Häkchen setzen.');
+                break;
+            }
+            if (count(family_parents($fid)) + count(family_parents($target)) > MAX_PARENTS) {
+                flash('Zusammen wären es mehr als ' . MAX_PARENTS . ' Elternteile.');
+                break;
+            }
+            $pdo->beginTransaction();
+            $st = $pdo->prepare('SELECT * FROM kids WHERE family_id = ?');
+            $st->execute([$target]);
+            $targetKids = [];
+            foreach ($st->fetchAll() as $k) $targetKids[mb_strtolower(trim($k['first_name']))] = $k;
+            $st->execute([$fid]);
+            foreach ($st->fetchAll() as $k) {
+                $same = $targetKids[mb_strtolower(trim($k['first_name']))] ?? null;
+                if (!$same) {
+                    $pdo->prepare('UPDATE kids SET family_id = ? WHERE id = ?')->execute([$target, $k['id']]);
+                    continue;
+                }
+                // Doppelt erfasstes Kind: fehlende Angaben, Anmeldungen und Rückmeldungen übernehmen, dann entfernen
+                $pdo->prepare("UPDATE kids SET emergency_phone = CASE WHEN emergency_phone = '' THEN ? ELSE emergency_phone END,
+                    health = CASE WHEN health = '' THEN ? ELSE health END WHERE id = ?")->execute([$k['emergency_phone'], $k['health'], $same['id']]);
+                foreach (['registrations', 'assignments'] as $t) {
+                    $pdo->prepare("UPDATE OR IGNORE $t SET kid_id = ? WHERE kid_id = ?")->execute([$same['id'], $k['id']]);
+                }
+                $pdo->prepare('UPDATE kid_feedback SET kid_id = ? WHERE kid_id = ?')->execute([$same['id'], $k['id']]);
+                $pdo->prepare('DELETE FROM kids WHERE id = ?')->execute([$k['id']]);
+            }
+            // Elternteile ohne Namen behalten den bisherigen Familiennamen als Namen, damit man sie unterscheiden kann
+            $pdo->prepare("UPDATE parents SET name = (SELECT name FROM families WHERE id = ?) WHERE family_id = ? AND name = ''")->execute([$fid, $fid]);
+                        $pdo->prepare('UPDATE parents SET family_id = ? WHERE family_id = ?')->execute([$target, $fid]);
+            $pdo->prepare('UPDATE OR IGNORE drivers SET family_id = ? WHERE family_id = ?')->execute([$target, $fid]);
+            $pdo->prepare('UPDATE OR IGNORE parent_duty SET family_id = ? WHERE family_id = ?')->execute([$target, $fid]);
+            $pdo->prepare('DELETE FROM families WHERE id = ?')->execute([$fid]);
+            $pdo->commit();
+            flash('Familien verknüpft. Alle Elternteile sehen jetzt dieselben Kinder.');
+            redirect('families.php#f' . $target);
         case 'add_kid':
             $name = trim((string)$_POST['first_name']);
             if ($name !== '' && (int)$_POST['birth_year'] > 2000) {
@@ -61,7 +125,7 @@ if (is_post()) {
             flash('Als erledigt markiert.');
             redirect('families.php');
         case 'new_link':
-            $pdo->prepare('UPDATE families SET token = ? WHERE id = ?')->execute([bin2hex(random_bytes(16)), $fid]);
+            $pdo->prepare('UPDATE parents SET token = ? WHERE id = ? AND family_id = ?')->execute([bin2hex(random_bytes(16)), (int)$_POST['parent_id'], $fid]);
             flash('Neuer Link erstellt. Der alte funktioniert nicht mehr.');
             break;
         case 'delete_family':
@@ -78,13 +142,17 @@ if (is_post()) {
 
 if (isset($_GET['export'])) {
     require dirname(__DIR__) . '/inc/xlsx.php';
-    $rows = [['Familie', 'Telefon Eltern', 'Vorname', 'Jahrgang', 'Stufe', 'Notfallnummer', 'Hinweise', 'Aktiv']];
-    foreach ($pdo->query('SELECT f.name, f.phone, k.first_name, k.birth_year, k.skill, k.emergency_phone, k.health, k.active
+    $rows = [['Familie', 'Telefon Eltern', 'Vorname', 'Jahrgang', 'Stufe', 'Notfallnummer', 'Hinweise', 'Aktiv',
+        'Elternteil 1', 'E-Mail', 'Elternteil 2', 'Telefon Elternteil 2', 'E-Mail Elternteil 2']];
+    $pb = parents_by_family();
+    foreach ($pdo->query('SELECT f.id AS fid, f.name, k.first_name, k.birth_year, k.skill, k.emergency_phone, k.health, k.active
         FROM families f LEFT JOIN kids k ON k.family_id = f.id ORDER BY f.name, k.birth_year') as $r) {
-        $rows[] = [$r['name'], $r['phone'], (string)$r['first_name'], $r['birth_year'] !== null ? (int)$r['birth_year'] : '',
-            $r['skill'] !== null ? skill_name((int)$r['skill']) : '', (string)$r['emergency_phone'], (string)$r['health'], $r['first_name'] === null ? '' : ($r['active'] ? 'ja' : 'nein')];
+        [$p1, $p2] = array_pad($pb[$r['fid']] ?? [], 2, ['name' => '', 'phone' => '', 'email' => '']);
+        $rows[] = [$r['name'], $p1['phone'], (string)$r['first_name'], $r['birth_year'] !== null ? (int)$r['birth_year'] : '',
+            $r['skill'] !== null ? skill_name((int)$r['skill']) : '', (string)$r['emergency_phone'], (string)$r['health'], $r['first_name'] === null ? '' : ($r['active'] ? 'ja' : 'nein'),
+            $p1['name'], $p1['email'], $p2['name'], $p2['phone'], $p2['email']];
     }
-    xlsx_download('familien-' . date('Y-m-d') . '.xlsx', 'Familien', $rows, [18, 16, 14, 10, 11, 16, 30, 7]);
+    xlsx_download('familien-' . date('Y-m-d') . '.xlsx', 'Familien', $rows, [18, 16, 14, 10, 11, 16, 30, 7, 14, 24, 14, 16, 24]);
 }
 
 $families = $pdo->query('SELECT * FROM families ORDER BY name')->fetchAll();
@@ -92,6 +160,7 @@ $kidsBy = [];
 foreach ($pdo->query('SELECT * FROM kids ORDER BY birth_year') as $k) {
     $kidsBy[$k['family_id']][] = $k;
 }
+$parentsBy = parents_by_family();
 $nKids = (int)$pdo->query('SELECT COUNT(*) FROM kids WHERE active = 1')->fetchColumn();
 $openFeedback = $pdo->query('SELECT fb.*, k.first_name, k.skill AS current_skill, f.name AS family_name, f.id AS family_id, l.name AS leader_name, e.title, e.date
     FROM kid_feedback fb JOIN kids k ON k.id = fb.kid_id JOIN families f ON f.id = k.family_id
@@ -105,7 +174,7 @@ foreach ($pdo->query("SELECT fb.kid_id, fb.kind, fb.skill, fb.text, fb.created_a
 layout_head('Familien', admin_nav(), 'saison.php');
 ?>
 <div><p class="eyebrow"><a href="saison.php">← Saisonplanung</a></p><h1>Familien &amp; Kinder</h1>
-  <p class="note"><?= count($families) ?> Familien, <?= $nKids ?> aktive Kinder. Jede Familie bekommt einen persönlichen Link, kein Passwort.</p></div>
+  <p class="note"><?= count($families) ?> Familien, <?= $nKids ?> aktive Kinder. Jeder Elternteil bekommt einen persönlichen Link, kein Passwort. Mehrere Elternteile einer Familie sehen dieselben Kinder.</p></div>
 
 <?php if ($openFeedback): ?>
 <div class="card">
@@ -128,7 +197,7 @@ layout_head('Familien', admin_nav(), 'saison.php');
 <details class="card" <?= $families ? '' : 'open' ?>><summary class="btn small">+ Familie erfassen</summary>
   <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="add_family">
     <label for="fname">Familienname</label><input type="text" id="fname" name="name" required placeholder="z.B. Imhof">
-    <label for="fphone">Handy Eltern (für WhatsApp)</label><input type="tel" id="fphone" name="phone" placeholder="079 123 45 67">
+    <label for="fphone">Handy Elternteil (für WhatsApp)</label><input type="tel" id="fphone" name="phone" placeholder="079 123 45 67">
     <label for="fkids">Kinder, eines pro Zeile: Vorname Jahrgang</label>
     <textarea id="fkids" name="kids" rows="3" placeholder="Lena 2018&#10;Noah 2015"></textarea>
     <button class="btn">Speichern</button>
@@ -140,16 +209,15 @@ layout_head('Familien', admin_nav(), 'saison.php');
 <input type="search" id="famfilter" placeholder="Familie oder Kind suchen …" aria-label="Familie oder Kind suchen" data-filter=".fam">
 
 <div class="famlist">
-<?php foreach ($families as $f): $link = family_link($f); $kids = $kidsBy[$f['id']] ?? [];
+<?php foreach ($families as $f): $kids = $kidsBy[$f['id']] ?? []; $fps = $parentsBy[$f['id']] ?? [];
     $hasFeedback = array_filter($kids, fn($k) => !empty($recentByKid[$k['id']])); ?>
-<details class="fam" id="f<?= (int)$f['id'] ?>" data-search="<?= e(mb_strtolower($f['name'] . ' ' . implode(' ', array_column($kids, 'first_name')))) ?>">
+<details class="fam" id="f<?= (int)$f['id'] ?>" data-search="<?= e(mb_strtolower($f['name'] . ' ' . implode(' ', array_column($kids, 'first_name')) . ' ' . implode(' ', array_column($fps, 'name')))) ?>">
   <summary>
     <span class="famname"><b><?= e($f['name']) ?></b>
-      <span class="note"><?= e(implode(', ', array_map(fn($k) => $k['first_name'] . ($k['active'] ? '' : ' (inaktiv)'), $kids)) ?: 'keine Kinder') ?></span></span>
+      <span class="note"><?= e(implode(', ', array_map(fn($k) => $k['first_name'] . ($k['active'] ? '' : ' (inaktiv)'), $kids)) ?: 'keine Kinder') ?><?= count($fps) > 1 ? ' · ' . count($fps) . ' Elternteile' : '' ?></span></span>
     <span class="dots"><?php foreach ($kids as $k): if (!$k['active']) continue; ?><span class="piste p-<?= piste((int)$k['skill']) ?>" title="<?= e($k['first_name'] . ': ' . skill_name($k['skill'])) ?>"></span><?php endforeach ?></span>
   </summary>
   <div class="fambody stack">
-  <?php if ($f['phone'] !== ''): ?><p class="note">Handy Eltern: <?= e($f['phone']) ?></p><?php endif ?>
   <?php foreach ($kids as $k): ?>
     <form method="post" class="gkid<?= $k['active'] ? '' : ' inactive' ?>"><?= csrf_field() ?><input type="hidden" name="action" value="skill">
       <input type="hidden" name="kid_id" value="<?= (int)$k['id'] ?>"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
@@ -163,20 +231,48 @@ layout_head('Familien', admin_nav(), 'saison.php');
     </form>
   <?php endforeach ?>
 
-  <div class="row">
-    <?php if ($f['phone'] !== ''): ?>
-      <a class="btn small" target="_blank" rel="noopener" href="<?= e(wa_link("Hallo Familie {$f['name']}! Hier ist euer persönlicher Link für die Anmeldung zu Training und Rennen im {$config['site_name']}:\n$link\n\nTipp: Link speichern oder zum Startbildschirm hinzufügen. Bitte nicht weitergeben.", $f['phone'])) ?>">Link per WhatsApp senden</a>
-    <?php endif ?>
-    <input type="text" id="link-<?= (int)$f['id'] ?>" value="<?= e($link) ?>" readonly class="linkfield" aria-label="Persönlicher Link">
-    <button type="button" class="btn ghost small" data-copy="link-<?= (int)$f['id'] ?>">Link kopieren</button>
+  <?php foreach ($fps as $p): $link = parent_link($p); $pid = (int)$p['id']; ?>
+  <div class="parent stack">
+    <p><b><?= e(parent_name($p, $f['name'])) ?></b><?= $p['phone'] !== '' ? ' · ' . e($p['phone']) : '' ?><?= $p['email'] !== '' ? ' · ' . e($p['email']) : '' ?></p>
+    <div class="row">
+      <?php if ($p['phone'] !== ''): ?>
+        <a class="btn small" target="_blank" rel="noopener" href="<?= e(wa_link('Hallo ' . (trim($p['name']) !== '' ? $p['name'] : 'Familie ' . $f['name']) . "! Hier ist dein persönlicher Link für die Anmeldung zu Training und Rennen im {$config['site_name']}:\n$link\n\nTipp: Link speichern oder zum Startbildschirm hinzufügen. Bitte nicht weitergeben.", $p['phone'])) ?>">Link per WhatsApp senden</a>
+      <?php endif ?>
+      <input type="text" id="link-<?= $pid ?>" value="<?= e($link) ?>" readonly class="linkfield" aria-label="Persönlicher Link <?= e(parent_name($p, $f['name'])) ?>">
+      <button type="button" class="btn ghost small" data-copy="link-<?= $pid ?>">Link kopieren</button>
+    </div>
   </div>
+  <?php endforeach ?>
 
   <details><summary class="note">Bearbeiten, Kind hinzufügen, löschen</summary>
     <div class="stack">
       <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="edit_family"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
         <label for="fn-<?= (int)$f['id'] ?>">Familienname</label><input type="text" id="fn-<?= (int)$f['id'] ?>" name="name" value="<?= e($f['name']) ?>">
-        <label for="fp-<?= (int)$f['id'] ?>">Handy</label><input type="tel" id="fp-<?= (int)$f['id'] ?>" name="phone" value="<?= e($f['phone']) ?>">
         <button class="btn ghost small">Speichern</button></form>
+
+      <p class="eyebrow">Elternteile</p>
+      <?php foreach ($fps as $p): $pid = (int)$p['id']; ?>
+      <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="action" value="edit_parent"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>"><input type="hidden" name="parent_id" value="<?= $pid ?>">
+        <input type="text" name="name" value="<?= e($p['name']) ?>" placeholder="Name" aria-label="Name Elternteil" class="grow">
+        <input type="tel" name="phone" value="<?= e($p['phone']) ?>" placeholder="Handy" aria-label="Handy" class="grow">
+        <input type="email" name="email" value="<?= e($p['email']) ?>" placeholder="E-Mail" aria-label="E-Mail" class="grow">
+        <button class="btn ghost small">Speichern</button></form>
+      <div class="row">
+        <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="new_link"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>"><input type="hidden" name="parent_id" value="<?= $pid ?>">
+          <button class="linkbtn">Neuer Link für <?= e(parent_name($p, $f['name'])) ?></button></form>
+        <?php if (count($fps) > 1): ?>
+        <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="delete_parent"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>"><input type="hidden" name="parent_id" value="<?= $pid ?>">
+          <button class="linkbtn">entfernen</button></form>
+        <?php endif ?>
+      </div>
+      <?php endforeach ?>
+      <?php if (count($fps) < MAX_PARENTS): ?>
+      <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="action" value="add_parent"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
+        <input type="text" name="name" placeholder="Name" aria-label="Name neuer Elternteil" class="grow" required>
+        <input type="tel" name="phone" placeholder="Handy" aria-label="Handy neuer Elternteil" class="grow">
+        <input type="email" name="email" placeholder="E-Mail" aria-label="E-Mail neuer Elternteil" class="grow">
+        <button class="btn ghost small">+ Elternteil</button></form>
+      <?php endif ?>
 
       <?php foreach ($kidsBy[$f['id']] ?? [] as $k): $kid = (int)$k['id']; ?>
       <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="action" value="edit_kid"><input type="hidden" name="kid_id" value="<?= $kid ?>"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
@@ -193,8 +289,14 @@ layout_head('Familien', admin_nav(), 'saison.php');
         <select name="skill" aria-label="Stufe"><?php foreach (skills() as $sv => $sl): ?><option value="<?= $sv ?>"><?= e($sl) ?></option><?php endforeach ?></select>
         <button class="btn ghost small">+ Kind</button></form>
 
-      <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="new_link"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
-        <button class="linkbtn">Neuen Link erstellen (falls der alte weitergegeben wurde)</button></form>
+      <?php if (count($families) > 1): ?>
+      <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="merge_family"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
+        <label for="mg-<?= (int)$f['id'] ?>" class="note">Mit einer anderen Familie verknüpfen (z.B. getrennte Eltern, die je eine eigene Familie haben). Gleichnamige Kinder werden zusammengeführt.</label>
+        <div class="row"><select id="mg-<?= (int)$f['id'] ?>" name="target_id" class="grow"><option value="0">Familie wählen …</option>
+          <?php foreach ($families as $o): if ((int)$o['id'] === (int)$f['id']) continue; ?><option value="<?= (int)$o['id'] ?>"><?= e($o['name']) ?> (<?= e(implode(', ', array_column($kidsBy[$o['id']] ?? [], 'first_name'))) ?>)</option><?php endforeach ?></select>
+        <label class="row tight"><input type="checkbox" name="confirm" value="1"> sicher</label>
+        <button class="btn ghost small">Verknüpfen</button></div></form>
+      <?php endif ?>
 
       <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="action" value="delete_family"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
         <label class="row tight"><input type="checkbox" name="confirm" value="1"> Familie mit allen Daten löschen</label>

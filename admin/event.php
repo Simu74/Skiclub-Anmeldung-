@@ -7,6 +7,15 @@ $isHead = has_role($me, 'hauptleiter');
 $pdo = db();
 $id = (int)($_GET['id'] ?? 0);
 
+/** Familien mit aktiven Kindern, die für das Event noch nicht geantwortet haben. */
+function silent_families(int $eventId): array
+{
+    $st = db()->prepare('SELECT * FROM families f WHERE NOT EXISTS (SELECT 1 FROM registrations r JOIN kids k ON k.id = r.kid_id
+        WHERE r.event_id = ? AND k.family_id = f.id) AND EXISTS (SELECT 1 FROM kids k WHERE k.family_id = f.id AND k.active = 1) ORDER BY name');
+    $st->execute([$eventId]);
+    return $st->fetchAll();
+}
+
 function get_event(int $id): array
 {
     $st = db()->prepare('SELECT * FROM events WHERE id = ?');
@@ -26,7 +35,7 @@ $tabs = $isHead
 $tab = isset($tabs[$_GET['tab'] ?? '']) ? $_GET['tab'] : array_key_first($tabs);
 
 // Aktionen und wer sie ausführen darf
-$headOnly = ['status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done'];
+$headOnly = ['remind_mail', 'status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done'];
 
 if (is_post()) {
     csrf_check();
@@ -37,6 +46,25 @@ if (is_post()) {
         exit('Dafür fehlt die Berechtigung.');
     }
     switch ($a) {
+        case 'remind_mail':
+            // E-Mail-Erinnerung an Familien ohne Antwort: an den zuständigen Elternteil, sonst an alle mit E-Mail
+            $sent = 0;
+            $noMail = 0;
+            foreach (silent_families($id) as $f) {
+                $to = [];
+                $duty = duty_parent((int)$f['id'], $ev['date']);
+                foreach (family_parents((int)$f['id']) as $p) {
+                    if ($p['email'] !== '' && (!$duty || (int)$p['id'] === $duty)) $to[] = $p;
+                }
+                if (!$to) { $noMail++; continue; }
+                foreach ($to as $p) {
+                    $body = 'Hallo ' . parent_name($p, $f['name']) . "\n\nDenkt ihr an die Anmeldung für «{$ev['title']}» am " . fmt_date($ev['date'])
+                        . '? Anmeldeschluss: ' . fmt_deadline($ev['deadline']) . "\n\n" . parent_link($p) . "\n\n" . $config['site_name'];
+                    if (send_mail($p['email'], 'Erinnerung: ' . $ev['title'] . ' ' . fmt_date($ev['date']), $body)) $sent++;
+                }
+            }
+            flash("$sent Erinnerungen per E-Mail gesendet." . ($noMail ? " $noMail Familien ohne E-Mail: bitte per WhatsApp erinnern." : ''));
+            break;
         case 'status':
             $s = $_POST['status'] ?? '';
             if (isset(EVENT_STATUS[$s])) {
@@ -72,8 +100,9 @@ if (is_post()) {
             flash('Leiter zugewiesen.');
             break;
         case 'add_kid':
-            $add = $pdo->prepare("INSERT INTO registrations (event_id, kid_id, status, note) VALUES (?, ?, 'in', 'durch Leitung')
-                ON CONFLICT(event_id, kid_id) DO UPDATE SET status = 'in', reason = '', updated_at = datetime('now')");
+            $add = $pdo->prepare("INSERT INTO registrations (event_id, kid_id, status, note, by_at) VALUES (?, ?, 'in', 'durch Leitung', datetime('now', 'localtime'))
+                ON CONFLICT(event_id, kid_id) DO UPDATE SET status = 'in', reason = '', updated_at = datetime('now'),
+                  by_parent_id = NULL, by_at = datetime('now', 'localtime')");
             $ids = array_unique(array_filter(array_map('intval', (array)($_POST['kid_ids'] ?? []))));
             foreach ($ids as $kid) {
                 $add->execute([$id, $kid]);
@@ -81,7 +110,7 @@ if (is_post()) {
             flash($ids ? (count($ids) === 1 ? 'Kind angemeldet.' : count($ids) . ' Kinder angemeldet.') : 'Bitte mindestens ein Kind wählen.');
             break;
         case 'remove_kid':
-            $pdo->prepare("UPDATE registrations SET status = 'out', reason = 'durch Leitung', updated_at = datetime('now') WHERE event_id = ? AND kid_id = ?")
+            $pdo->prepare("UPDATE registrations SET status = 'out', reason = 'durch Leitung', updated_at = datetime('now'), by_parent_id = NULL, by_at = datetime('now', 'localtime') WHERE event_id = ? AND kid_id = ?")
                 ->execute([$id, (int)$_POST['kid_id']]);
             flash('Kind abgemeldet.');
             break;
@@ -147,13 +176,12 @@ $st = $pdo->prepare("SELECT k.*, f.name AS family_name, r.reason FROM registrati
     JOIN families f ON f.id = k.family_id WHERE r.event_id = ? AND r.status = 'out' ORDER BY f.name");
 $st->execute([$id]);
 $kidsOut = $st->fetchAll();
-$st = $pdo->prepare('SELECT d.seats, d.note, f.name, f.phone FROM drivers d JOIN families f ON f.id = d.family_id WHERE d.event_id = ?');
+$st = $pdo->prepare("SELECT d.seats, d.note, f.name, COALESCE(p.name, '') AS parent_name FROM drivers d JOIN families f ON f.id = d.family_id
+    LEFT JOIN parents p ON p.id = d.parent_id WHERE d.event_id = ?");
 $st->execute([$id]);
 $drivers = $st->fetchAll();
-$st = $pdo->prepare('SELECT * FROM families f WHERE NOT EXISTS (SELECT 1 FROM registrations r JOIN kids k ON k.id = r.kid_id
-    WHERE r.event_id = ? AND k.family_id = f.id) AND EXISTS (SELECT 1 FROM kids k WHERE k.family_id = f.id AND k.active = 1) ORDER BY name');
-$st->execute([$id]);
-$silent = $st->fetchAll();
+$silent = silent_families($id);
+$parentsBy = parents_by_family();
 $leaders = $pdo->query("SELECT id, name, phone FROM leaders WHERE role = 'leiter' ORDER BY name")->fetchAll();
 $leaderById = array_column($leaders, null, 'id');
 $st = $pdo->prepare('SELECT note, k.first_name FROM registrations r JOIN kids k ON k.id = r.kid_id WHERE r.event_id = ? AND r.status = \'in\' AND note <> \'\'');
@@ -266,12 +294,21 @@ layout_head($ev['title'], admin_nav(), 'index.php');
   <div class="card"><h3>Abgemeldet: <?= count($kidsOut) ?></h3>
     <?php foreach ($kidsOut as $k): ?><p><?= e($k['first_name'] . ' ' . $k['family_name']) ?> <span class="note">· <?= e($k['reason']) ?></span></p><?php endforeach ?></div>
   <div class="card"><h3>Fahrgelegenheiten: <?= array_sum(array_column($drivers, 'seats')) ?> Plätze</h3>
-    <?php foreach ($drivers as $d): ?><p>Familie <?= e($d['name']) ?> · <?= (int)$d['seats'] ?> Plätze<?= $d['note'] !== '' ? '<br><span class="note">' . e($d['note']) . '</span>' : '' ?></p><?php endforeach ?></div>
+    <?php foreach ($drivers as $d): ?><p>Familie <?= e($d['name']) ?><?= $d['parent_name'] !== '' ? ' (' . e($d['parent_name']) . ')' : '' ?> · <?= (int)$d['seats'] ?> Plätze<?= $d['note'] !== '' ? '<br><span class="note">' . e($d['note']) . '</span>' : '' ?></p><?php endforeach ?></div>
   <?php if ($isHead): ?>
   <div class="card"><h3>Noch keine Antwort: <?= count($silent) ?> Familien</h3>
-    <?php foreach ($silent as $f): ?><p class="row between"><span>Familie <?= e($f['name']) ?></span>
-      <?php if ($f['phone'] !== ''): ?><a class="linkbtn" target="_blank" rel="noopener" href="<?= e(wa_link("Hallo Familie {$f['name']}, denkt ihr an die Anmeldung für «{$ev['title']}» am " . fmt_date($ev['date']) . "? Bis " . fmt_deadline($ev['deadline']) . ":\n" . family_link($f), $f['phone'])) ?>">per WhatsApp erinnern</a><?php endif ?></p>
-    <?php endforeach ?></div>
+    <?php foreach ($silent as $f):
+        // Erinnerung an den Elternteil, der diese Woche zuständig ist, sonst an den ersten mit Handy
+        $fp = $parentsBy[$f['id']] ?? [];
+        $duty = duty_parent((int)$f['id'], $ev['date']);
+        $p = first_phone($fp, $duty); ?><p class="row between"><span>Familie <?= e($f['name']) ?><?php if ($duty && isset(array_column($fp, null, 'id')[$duty])): ?><br><span class="note">zuständig: <?= e(parent_name(array_column($fp, null, 'id')[$duty], $f['name'])) ?></span><?php endif ?></span>
+      <?php if ($p): ?><a class="linkbtn" target="_blank" rel="noopener" href="<?= e(wa_link('Hallo ' . parent_name($p, $f['name']) . ", denkt ihr an die Anmeldung für «{$ev['title']}» am " . fmt_date($ev['date']) . "? Bis " . fmt_deadline($ev['deadline']) . ":\n" . parent_link($p), $p['phone'])) ?>">per WhatsApp erinnern</a><?php endif ?></p>
+    <?php endforeach ?>
+    <?php if ($silent): ?>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="remind_mail"><input type="hidden" name="tab" value="anmeldungen">
+      <button class="btn ghost small">Alle per E-Mail erinnern</button>
+      <p class="note">Geht an den Elternteil, der in dieser Woche zuständig ist, sonst an alle Elternteile mit E-Mail.</p></form>
+    <?php endif ?></div>
   <?php endif ?>
 
 <?php elseif ($tab === 'praesenz'):
