@@ -86,7 +86,7 @@ if (isset($_GET['csv'])) {
     } else {
         fputcsv($out, ['Vorname', 'Name', 'Jahrgang', 'Stufe', 'Teilnahmen', 'von Events', 'Quote %', 'Abgemeldet', 'davon krank', 'Angemeldet, nicht erschienen'], ';');
         foreach ($rows as $r) {
-            fputcsv($out, [$r['first_name'], $r['family_name'], $r['birth_year'], SKILLS[$r['skill']], $r['part'], $nEvents, $r['quote'], $r['out'], $r['sick'], $r['noshow']], ';');
+            fputcsv($out, [$r['first_name'], $r['family_name'], $r['birth_year'], skill_name($r['skill']), $r['part'], $nEvents, $r['quote'], $r['out'], $r['sick'], $r['noshow']], ';');
         }
     }
     exit;

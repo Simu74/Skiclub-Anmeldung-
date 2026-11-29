@@ -101,7 +101,7 @@ if (is_post()) {
             break;
         case 'feedback':
             $kind = array_key_exists($_POST['kind'] ?? '', FEEDBACK_KINDS) ? $_POST['kind'] : 'note';
-            $skill = $kind === 'skill' ? max(1, min(5, (int)($_POST['skill'] ?? 1))) : null;
+            $skill = $kind === 'skill' ? skill_clamp((int)($_POST['skill'] ?? 1)) : null;
             $text = trim(mb_substr((string)($_POST['text'] ?? ''), 0, 1000));
             if ($kind !== 'skill' && $text === '') {
                 flash('Bitte einen Text eingeben.');
@@ -330,7 +330,7 @@ layout_head($ev['title'], admin_nav(), 'index.php');
     <?php endif ?>
     <?php foreach ($grp['kids'] as $k): ?>
       <form method="post" class="gkid"><?= csrf_field() ?><input type="hidden" name="action" value="move"><input type="hidden" name="tab" value="gruppen"><input type="hidden" name="kid_id" value="<?= (int)$k['id'] ?>">
-        <span class="piste p-<?= piste((int)$k['skill']) ?>" title="<?= e(SKILLS[$k['skill']]) ?>"></span>
+        <span class="piste p-<?= piste((int)$k['skill']) ?>" title="<?= e(skill_name($k['skill'])) ?>"></span>
         <span class="nm"><?= e(initial_name($k)) ?> <span class="note"><?= (int)$k['birth_year'] ?></span><?php if ($k['health'] !== ''): ?> <span class="health">⚕︎ <?= e($k['health']) ?></span><?php endif ?></span>
         <?php if ($isHead): ?>
         <select name="group_no" data-autosubmit aria-label="<?= e($k['first_name']) ?> verschieben">
@@ -363,11 +363,11 @@ layout_head($ev['title'], admin_nav(), 'index.php');
     <p class="note">Z.B. Stufe passt nicht mehr, kleine Verletzung, Material fehlt. Die Hauptleiter sehen die Rückmeldung bei der Familie.</p>
     <?php if ($kidsIn): ?>
     <label for="fbkid">Kind</label>
-    <select id="fbkid" name="kid_id" required><?php foreach ($pool as $k): ?><option value="<?= (int)$k['id'] ?>"><?= e($k['first_name'] . ' ' . $k['family_name']) ?> (<?= e(SKILLS[$k['skill']]) ?>)</option><?php endforeach ?></select>
+    <select id="fbkid" name="kid_id" required><?php foreach ($pool as $k): ?><option value="<?= (int)$k['id'] ?>"><?= e($k['first_name'] . ' ' . $k['family_name']) ?> (<?= e(skill_name($k['skill'])) ?>)</option><?php endforeach ?></select>
     <label for="fbkind">Art</label>
     <select id="fbkind" name="kind" data-show-skill="fbskill"><?php foreach (FEEDBACK_KINDS as $kk => $kv): ?><option value="<?= $kk ?>"><?= $kv ?><?= $kk === 'skill' ? ' (neue Stufe vorschlagen)' : '' ?></option><?php endforeach ?></select>
     <div id="fbskill" class="stack"><label for="fbskillsel">Vorgeschlagene Stufe</label>
-      <select id="fbskillsel" name="skill"><?php foreach (SKILLS as $sv => $sl): ?><option value="<?= $sv ?>"><?= e($sl) ?></option><?php endforeach ?></select></div>
+      <select id="fbskillsel" name="skill"><?php foreach (skills() as $sv => $sl): ?><option value="<?= $sv ?>"><?= e($sl) ?></option><?php endforeach ?></select></div>
     <label for="fbtext">Bemerkung</label>
     <textarea id="fbtext" name="text" rows="3" maxlength="1000" placeholder="z.B. fährt sicher Rot, kann in die nächste Gruppe"></textarea>
     <button class="btn">Rückmeldung speichern</button>
@@ -375,7 +375,7 @@ layout_head($ev['title'], admin_nav(), 'index.php');
   </form>
   <div class="card"><h3>Rückmeldungen zu diesem Event</h3>
     <?php foreach ($feedback as $fb): ?>
-      <div class="gkid"><span class="nm"><b><?= e($fb['first_name'] . ' ' . $fb['family_name']) ?></b> · <span class="pill <?= $fb['kind'] === 'injury' ? 'cancelled' : '' ?>"><?= FEEDBACK_KINDS[$fb['kind']] ?><?= $fb['skill'] ? ': ' . e(SKILLS[$fb['skill']]) : '' ?></span><br>
+      <div class="gkid"><span class="nm"><b><?= e($fb['first_name'] . ' ' . $fb['family_name']) ?></b> · <span class="pill <?= $fb['kind'] === 'injury' ? 'cancelled' : '' ?>"><?= FEEDBACK_KINDS[$fb['kind']] ?><?= $fb['skill'] ? ': ' . e(skill_name($fb['skill'])) : '' ?></span><br>
         <?= e($fb['text']) ?> <span class="note">– <?= e($fb['leader_name'] ?? '?') ?><?= $fb['done'] ? ' · erledigt' : '' ?></span></span>
         <?php if ($isHead && !$fb['done']): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="feedback_done"><input type="hidden" name="tab" value="rueckmeldung"><input type="hidden" name="feedback_id" value="<?= (int)$fb['id'] ?>"><button class="linkbtn">erledigt</button></form><?php endif ?>
       </div>

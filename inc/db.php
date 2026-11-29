@@ -187,4 +187,20 @@ function migrate(PDO $pdo): void
         PRAGMA user_version = 4;
         SQL);
     }
+    // Einstufungen der Kinder: Namen und Farben legt der Admin fest.
+    // Bewusst unabhängig von user_version, damit es sich nicht mit anderen Erweiterungen überschneidet.
+    $hasLevels = $pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'skill_levels'")->fetchColumn();
+    if (!$hasLevels) {
+        $pdo->exec(<<<SQL
+        BEGIN;
+        CREATE TABLE skill_levels (
+            level INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            color TEXT NOT NULL DEFAULT '#888888'
+        );
+        INSERT INTO skill_levels (level, name, color) VALUES
+            (1, 'Blau 1', '#1d6fd1'), (2, 'Blau 2', '#1d6fd1'), (3, 'Rot 3', '#d3261c'), (4, 'Rot 4', '#d3261c'), (5, 'Schwarz 5', '#111111');
+        COMMIT;
+        SQL);
+    }
 }

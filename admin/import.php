@@ -11,13 +11,20 @@ $pdo = db();
 $art = ($_GET['art'] ?? '') === 'plan' ? 'plan' : 'familien';
 $back = $art === 'plan' ? 'saison.php' : 'families.php';
 
-/** Stufe aus «Rot 3», «3» oder «rot» lesen. null = leer/ungültig. */
+/** Stufe aus dem Namen («Rot 3»), der Nummer («3») oder dem Anfang des Namens («rot») lesen. null = leer/ungültig. */
 function parse_skill(string $v): ?int
 {
     $v = mb_strtolower(trim($v));
     if ($v === '') return null;
-    if (preg_match('/([1-5])/', $v, $m)) return (int)$m[1];
-    return ['blau' => 1, 'rot' => 3, 'schwarz' => 5][$v] ?? null;
+    foreach (skills() as $lvl => $name) {
+        if (mb_strtolower(trim($name)) === $v) return $lvl;
+    }
+    if (preg_match('/^\d+$/', $v)) return isset(skills()[(int)$v]) ? (int)$v : null;
+    foreach (skills() as $lvl => $name) {
+        if (str_starts_with(mb_strtolower($name), $v)) return $lvl;
+    }
+    if (preg_match('/(\d+)/', $v, $m) && isset(skills()[(int)$m[1]])) return (int)$m[1];
+    return null;
 }
 
 function parse_yes(string $v): ?string
@@ -99,7 +106,7 @@ function import_families(array $rows, bool $apply): array
         $year = (int)$get($r, 'year');
         $skillRaw = $get($r, 'skill');
         $skill = parse_skill($skillRaw);
-        if ($skillRaw !== '' && $skill === null) { $rep['errors'][] = "Zeile $line: Stufe «{$skillRaw}» unbekannt (Blau 1 bis Schwarz 5)."; continue; }
+        if ($skillRaw !== '' && $skill === null) { $rep['errors'][] = "Zeile $line: Stufe «{$skillRaw}» unbekannt (" . implode(', ', skills()) . ")."; continue; }
         $activeRaw = mb_strtolower($get($r, 'active'));
         $active = $activeRaw === '' ? null : (in_array($activeRaw, ['nein', 'n', '0', 'no'], true) ? 0 : 1);
         $kid = $kidsBy[$fam['id']][mb_strtolower($first)] ?? null;
@@ -264,7 +271,7 @@ layout_head('Import', admin_nav(), 'saison.php');
     <p>So geht's:</p>
     <ol>
       <li><a href="families.php?export=1">Familien als Excel exportieren</a> und als Vorlage nehmen.</li>
-      <li>Pro Kind eine Zeile: <b>Familie</b>, Telefon Eltern, <b>Vorname</b>, <b>Jahrgang</b>, Stufe (z.B. «Rot 3»), Notfallnummer, Hinweise, Aktiv (ja/nein).</li>
+      <li>Pro Kind eine Zeile: <b>Familie</b>, Telefon Eltern, <b>Vorname</b>, <b>Jahrgang</b>, Stufe (z.B. «<?= e(skill_name(skill_max())) ?>»), Notfallnummer, Hinweise, Aktiv (ja/nein).</li>
       <li>Datei speichern und hier hochladen. Bestehende Familien und Kinder werden am Namen erkannt und ergänzt.</li>
     </ol>
   <?php endif ?>

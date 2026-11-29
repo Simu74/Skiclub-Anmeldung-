@@ -146,7 +146,7 @@ if ($view === 'kinder'): ?>
     <form method="post" class="card"><?= csrf_field() ?>
       <input type="hidden" name="action" value="kid"><input type="hidden" name="kid_id" value="<?= (int)$k['id'] ?>">
       <div class="row between"><h2><?= e($k['first_name']) ?> <?= e($family['name']) ?></h2>
-        <span class="row tight"><span class="piste p-<?= piste((int)$k['skill']) ?>"></span><span class="note"><?= e(SKILLS[$k['skill']]) ?></span></span></div>
+        <span class="row tight"><span class="piste p-<?= piste((int)$k['skill']) ?>"></span><span class="note"><?= e(skill_name($k['skill'])) ?></span></span></div>
       <p class="note">Jahrgang <?= (int)$k['birth_year'] ?> · Rennkategorie <?= race_category((int)$k['birth_year']) ?></p>
       <label for="em-<?= (int)$k['id'] ?>">Notfallnummer</label>
       <input type="tel" id="em-<?= (int)$k['id'] ?>" name="emergency_phone" value="<?= e($k['emergency_phone']) ?>" placeholder="079 123 45 67">

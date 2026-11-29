@@ -27,7 +27,7 @@ function whatsapp_templates(array $ev, array $kidsIn, array $groups, array $driv
         "⛷️ *{$ev['title']}*\n📅 $when\n" .
         ($ev['place'] !== '' ? "📍 {$ev['place']}\n" : '') .
         ($ev['material'] !== '' ? "🎒 {$ev['material']}\n" : '') .
-        ($ev['min_skill'] > 1 ? "ℹ️ Für Kinder ab Stufe " . SKILLS[$ev['min_skill']] . "\n" : '') .
+        ($ev['min_skill'] > 1 ? "ℹ️ Für Kinder ab Stufe " . skill_name($ev['min_skill']) . "\n" : '') .
         ($ev['details'] !== '' ? "\n{$ev['details']}\n" : '') .
         (event_files((int)$ev['id']) ? "\n📎 Ausschreibung/Anhang in der App\n" : '') .
         "\nBitte bis *" . fmt_deadline($ev['deadline']) . "* anmelden, mit eurem persönlichen Link:\n$link"];

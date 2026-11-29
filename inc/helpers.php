@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 const EVENT_TYPES = ['off' => 'Off Snow', 'on' => 'On Snow', 'race' => 'Rennen'];
 const EVENT_STATUS = ['draft' => 'Entwurf', 'open' => 'Freigeschaltet', 'cancelled' => 'Abgesagt'];
-const SKILLS = [1 => 'Blau 1', 2 => 'Blau 2', 3 => 'Rot 3', 4 => 'Rot 4', 5 => 'Schwarz 5'];
 const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const MONTHS = [1 => 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const WEEKDAY_NAMES = [1 => 'Montag', 2 => 'Dienstag', 3 => 'Mittwoch', 4 => 'Donnerstag', 5 => 'Freitag', 6 => 'Samstag', 0 => 'Sonntag'];
@@ -262,9 +261,68 @@ function race_category(int $birthYear, ?int $seasonYear = null): string
     return 'U16';
 }
 
+/**
+ * Einstufungen der Kinder, vom Admin definiert (Tabelle skill_levels).
+ * Die Stufe ist eine Zahl ab 1: tiefer = Anfänger, höher = können mehr.
+ * @return array<int, array{level:int, name:string, color:string}>
+ */
+function skill_levels(bool $reload = false): array
+{
+    static $levels = null;
+    if ($levels === null || $reload) {
+        $levels = [];
+        foreach (db()->query('SELECT level, name, color FROM skill_levels ORDER BY level') as $r) {
+            $levels[(int)$r['level']] = ['level' => (int)$r['level'], 'name' => $r['name'], 'color' => $r['color']];
+        }
+    }
+    return $levels;
+}
+
+/** @return array<int, string> Stufe => Name */
+function skills(): array
+{
+    return array_map(fn($l) => $l['name'], skill_levels());
+}
+
+function skill_max(): int
+{
+    return max(1, (int)array_key_last(skill_levels()));
+}
+
+/** Eingabe auf eine gültige Stufe begrenzen. */
+function skill_clamp(int $skill): int
+{
+    return max(1, min(skill_max(), $skill));
+}
+
+function skill_name(int|string|null $skill): string
+{
+    if ($skill === null || $skill === '') return '';
+    return skill_levels()[skill_clamp((int)$skill)]['name'] ?? '';
+}
+
+/** CSS-Klassen-Suffix für die Farbe einer Stufe: class="piste p-<?= piste(3) ?>" */
 function piste(int $skill): string
 {
-    return $skill >= 5 ? 'black' : ($skill >= 3 ? 'red' : 'blue');
+    return 's' . skill_clamp($skill);
+}
+
+/** Farbe als #rrggbb, sonst null. */
+function valid_color(string $c): ?string
+{
+    $c = trim($c);
+    return preg_match('/^#[0-9a-fA-F]{6}$/', $c) ? strtolower($c) : null;
+}
+
+/** Farbregeln für alle Stufen, wird im Seitenkopf ausgegeben. */
+function skill_css(): string
+{
+    $css = '';
+    foreach (skill_levels() as $l) {
+        $c = valid_color($l['color']) ?? '#888888';
+        $css .= ".p-s{$l['level']}{background:{$c}}.group.g-s{$l['level']}{border-left-color:{$c}}";
+    }
+    return $css;
 }
 
 /** 079 123 45 67 → 41791234567, für wa.me-Links. */
@@ -306,6 +364,7 @@ function layout_head(string $title, array $nav = [], string $active = '', ?array
 <meta name="robots" content="noindex, nofollow">
 <title><?= e($title) ?> · <?= e($config['site_name']) ?></title>
 <link rel="stylesheet" href="<?= $prefix ?>assets/style.css?v=<?= asset_version('style.css') ?>">
+<style><?= skill_css() ?></style>
 </head>
 <body>
 <main class="app">

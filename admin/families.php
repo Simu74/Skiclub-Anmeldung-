@@ -33,18 +33,18 @@ if (is_post()) {
             $name = trim((string)$_POST['first_name']);
             if ($name !== '' && (int)$_POST['birth_year'] > 2000) {
                 $pdo->prepare('INSERT INTO kids (family_id, first_name, birth_year, skill) VALUES (?, ?, ?, ?)')
-                    ->execute([$fid, $name, (int)$_POST['birth_year'], max(1, min(5, (int)$_POST['skill']))]);
+                    ->execute([$fid, $name, (int)$_POST['birth_year'], skill_clamp((int)$_POST['skill'])]);
                 flash("$name hinzugefügt.");
             }
             break;
         case 'edit_kid':
             $pdo->prepare('UPDATE kids SET first_name = ?, birth_year = ?, skill = ?, active = ? WHERE id = ?')->execute([
-                trim((string)$_POST['first_name']), (int)$_POST['birth_year'], max(1, min(5, (int)$_POST['skill'])), empty($_POST['active']) ? 0 : 1, (int)$_POST['kid_id'],
+                trim((string)$_POST['first_name']), (int)$_POST['birth_year'], skill_clamp((int)$_POST['skill']), empty($_POST['active']) ? 0 : 1, (int)$_POST['kid_id'],
             ]);
             flash('Gespeichert.');
             break;
         case 'skill':
-            $pdo->prepare('UPDATE kids SET skill = ? WHERE id = ?')->execute([max(1, min(5, (int)$_POST['skill'])), (int)$_POST['kid_id']]);
+            $pdo->prepare('UPDATE kids SET skill = ? WHERE id = ?')->execute([skill_clamp((int)$_POST['skill']), (int)$_POST['kid_id']]);
             flash('Stufe gespeichert.');
             break;
         case 'apply_skill':
@@ -82,7 +82,7 @@ if (isset($_GET['export'])) {
     foreach ($pdo->query('SELECT f.name, f.phone, k.first_name, k.birth_year, k.skill, k.emergency_phone, k.health, k.active
         FROM families f LEFT JOIN kids k ON k.family_id = f.id ORDER BY f.name, k.birth_year') as $r) {
         $rows[] = [$r['name'], $r['phone'], (string)$r['first_name'], $r['birth_year'] !== null ? (int)$r['birth_year'] : '',
-            $r['skill'] !== null ? SKILLS[(int)$r['skill']] : '', (string)$r['emergency_phone'], (string)$r['health'], $r['first_name'] === null ? '' : ($r['active'] ? 'ja' : 'nein')];
+            $r['skill'] !== null ? skill_name((int)$r['skill']) : '', (string)$r['emergency_phone'], (string)$r['health'], $r['first_name'] === null ? '' : ($r['active'] ? 'ja' : 'nein')];
     }
     xlsx_download('familien-' . date('Y-m-d') . '.xlsx', 'Familien', $rows, [18, 16, 14, 10, 11, 16, 30, 7]);
 }
@@ -112,7 +112,7 @@ layout_head('Familien', admin_nav(), 'saison.php');
   <h3>Offene Rückmeldungen der Leiter (<?= count($openFeedback) ?>)</h3>
   <?php foreach ($openFeedback as $fb): ?>
     <div class="gkid"><span class="nm"><b><?= e($fb['first_name'] . ' ' . $fb['family_name']) ?></b>
-      <span class="pill <?= $fb['kind'] === 'injury' ? 'cancelled' : '' ?>"><?= FEEDBACK_KINDS[$fb['kind']] ?><?= $fb['skill'] ? ': ' . e(SKILLS[$fb['skill']]) . ' (bisher ' . e(SKILLS[$fb['current_skill']]) . ')' : '' ?></span><br>
+      <span class="pill <?= $fb['kind'] === 'injury' ? 'cancelled' : '' ?>"><?= FEEDBACK_KINDS[$fb['kind']] ?><?= $fb['skill'] ? ': ' . e(skill_name($fb['skill'])) . ' (bisher ' . e(skill_name($fb['current_skill'])) . ')' : '' ?></span><br>
       <?= e($fb['text']) ?> <span class="note">– <?= e($fb['leader_name'] ?? '?') ?><?= $fb['title'] ? ', ' . e($fb['title']) . ' ' . fmt_date($fb['date']) : '' ?></span></span>
       <span class="stack">
       <?php if ($fb['kind'] === 'skill' && (int)$fb['skill'] !== (int)$fb['current_skill']): ?>
@@ -135,7 +135,7 @@ layout_head('Familien', admin_nav(), 'saison.php');
   </form>
 </details>
 
-<p class="note">Stufen: <span class="piste p-blue"></span> Blau 1–2 · <span class="piste p-red"></span> Rot 3–4 · <span class="piste p-black"></span> Schwarz 5. Nach Stufe werden die Gruppen eingeteilt.</p>
+<p class="note">Stufen: <?= implode(' · ', array_map(fn($l) => '<span class="piste p-' . piste($l['level']) . '"></span> ' . e($l['name']), skill_levels())) ?>. Nach Stufe werden die Gruppen eingeteilt.<?php if (has_role(current_leader(), 'admin')): ?> <a href="skills.php">Stufen bearbeiten</a><?php endif ?></p>
 
 <input type="search" id="famfilter" placeholder="Familie oder Kind suchen …" aria-label="Familie oder Kind suchen" data-filter=".fam">
 
@@ -146,7 +146,7 @@ layout_head('Familien', admin_nav(), 'saison.php');
   <summary>
     <span class="famname"><b><?= e($f['name']) ?></b>
       <span class="note"><?= e(implode(', ', array_map(fn($k) => $k['first_name'] . ($k['active'] ? '' : ' (inaktiv)'), $kids)) ?: 'keine Kinder') ?></span></span>
-    <span class="dots"><?php foreach ($kids as $k): if (!$k['active']) continue; ?><span class="piste p-<?= piste((int)$k['skill']) ?>" title="<?= e($k['first_name'] . ': ' . SKILLS[$k['skill']]) ?>"></span><?php endforeach ?></span>
+    <span class="dots"><?php foreach ($kids as $k): if (!$k['active']) continue; ?><span class="piste p-<?= piste((int)$k['skill']) ?>" title="<?= e($k['first_name'] . ': ' . skill_name($k['skill'])) ?>"></span><?php endforeach ?></span>
   </summary>
   <div class="fambody stack">
   <?php if ($f['phone'] !== ''): ?><p class="note">Handy Eltern: <?= e($f['phone']) ?></p><?php endif ?>
@@ -156,9 +156,9 @@ layout_head('Familien', admin_nav(), 'saison.php');
       <span class="piste p-<?= piste((int)$k['skill']) ?>"></span>
       <span class="nm"><b><?= e($k['first_name']) ?></b> <span class="note"><?= (int)$k['birth_year'] ?> · <?= race_category((int)$k['birth_year']) ?><?= $k['active'] ? '' : ' · inaktiv' ?></span>
         <?php if ($k['health'] !== ''): ?><br><span class="health">⚕︎ <?= e($k['health']) ?></span><?php endif ?>
-        <?php foreach ($recentByKid[$k['id']] ?? [] as $fb): ?><br><span class="note"><?= date('d.m.', strtotime($fb['created_at'])) ?> <?= FEEDBACK_KINDS[$fb['kind']] ?>: <?= $fb['skill'] ? e(SKILLS[$fb['skill']]) . ' ' : '' ?><?= e($fb['text']) ?></span><?php endforeach ?></span>
+        <?php foreach ($recentByKid[$k['id']] ?? [] as $fb): ?><br><span class="note"><?= date('d.m.', strtotime($fb['created_at'])) ?> <?= FEEDBACK_KINDS[$fb['kind']] ?>: <?= $fb['skill'] ? e(skill_name($fb['skill'])) . ' ' : '' ?><?= e($fb['text']) ?></span><?php endforeach ?></span>
       <select name="skill" data-autosubmit aria-label="Stufe <?= e($k['first_name']) ?>">
-        <?php foreach (SKILLS as $sv => $sl): ?><option value="<?= $sv ?>" <?= (int)$k['skill'] === $sv ? 'selected' : '' ?>><?= e($sl) ?></option><?php endforeach ?></select>
+        <?php foreach (skills() as $sv => $sl): ?><option value="<?= $sv ?>" <?= (int)$k['skill'] === $sv ? 'selected' : '' ?>><?= e($sl) ?></option><?php endforeach ?></select>
       <noscript><button class="btn ghost small">OK</button></noscript>
     </form>
   <?php endforeach ?>
@@ -190,7 +190,7 @@ layout_head('Familien', admin_nav(), 'saison.php');
       <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="action" value="add_kid"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
         <input type="text" name="first_name" placeholder="Vorname" aria-label="Vorname neues Kind" class="grow" required>
         <input type="number" name="birth_year" placeholder="Jahrgang" aria-label="Jahrgang" class="year" required>
-        <select name="skill" aria-label="Stufe"><?php foreach (SKILLS as $sv => $sl): ?><option value="<?= $sv ?>"><?= e($sl) ?></option><?php endforeach ?></select>
+        <select name="skill" aria-label="Stufe"><?php foreach (skills() as $sv => $sl): ?><option value="<?= $sv ?>"><?= e($sl) ?></option><?php endforeach ?></select>
         <button class="btn ghost small">+ Kind</button></form>
 
       <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="new_link"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">

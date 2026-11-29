@@ -84,7 +84,9 @@ details.danger summary { color: var(--muted); font-size: 14px; }
 .kid .nm { font-weight: 700; font-size: 17px; }
 .kid .sub { font-size: 13px; color: var(--muted); }
 .piste { display: inline-block; width: 14px; height: 14px; border-radius: 3px; flex: none; vertical-align: -2px; }
-.p-blue { background: var(--blue); } .p-red { background: var(--red); } .p-black { background: var(--black); }
+/* Farben der Stufen (.p-s1, .p-s2 …) kommen aus der Datenbank, siehe skill_css() */
+.piste { box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+@media (prefers-color-scheme: dark) { .piste { box-shadow: 0 0 0 1px rgba(255,255,255,.45); } }
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border-radius: 12px; border: 2px solid var(--line); }
 .switch input[type=checkbox] { width: 28px; height: 28px; accent-color: var(--ok); }
 .switch select { width: auto; }
@@ -101,7 +103,6 @@ textarea, select, input[type=text], input[type=tel], input[type=number], input[t
 .linkfield { flex: 1 1 100%; font-size: 13px; color: var(--muted); }
 
 .group { border-left: 6px solid var(--line); }
-.group.g-blue { border-left-color: var(--blue); } .group.g-red { border-left-color: var(--red); } .group.g-black { border-left-color: var(--black); }
 .gkid { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
 .card > .gkid:first-of-type, .card > form.gkid:first-of-type { border-top: 0; }
 .gkid .nm { flex: 1; min-width: 0; overflow-wrap: anywhere; }
