@@ -43,7 +43,7 @@ if (is_post()) {
         'details'     => trim(mb_substr((string)($_POST['details'] ?? ''), 0, 5000)),
         'deadline'    => str_replace('T', ' ', (string)($_POST['deadline'] ?? '')),
         'info'        => trim((string)($_POST['info'] ?? '')),
-        'min_skill'   => max(1, min(5, (int)($_POST['min_skill'] ?? 1))),
+        'min_skill'   => skill_clamp((int)($_POST['min_skill'] ?? 1)),
     ];
     if ($data['title'] === '' || !strtotime($data['date']) || !strtotime($data['deadline'])) {
         $error = 'Bitte Titel, Datum und Anmeldeschluss ausfüllen.';
@@ -84,7 +84,7 @@ layout_head($id ? 'Event bearbeiten' : 'Neues Event', admin_nav(), 'index.php');
   <p class="note">Formatierung wie in WhatsApp: *fett*, _kursiv_, Zeilen mit «- » werden zur Aufzählung, Links sind klickbar. Ausschreibungen als PDF können Sie nach dem Speichern anhängen.</p>
   <label for="deadline">Anmeldeschluss</label><input type="datetime-local" id="deadline" name="deadline" value="<?= e(str_replace(' ', 'T', substr($ev['deadline'], 0, 16))) ?>" required>
   <label for="min_skill">Wer darf sich anmelden?</label>
-  <select id="min_skill" name="min_skill"><?php foreach (SKILLS as $k => $v): ?><option value="<?= $k ?>" <?= (int)$ev['min_skill'] === $k ? 'selected' : '' ?>><?= $k === 1 ? 'Alle Kinder' : 'Ab Stufe ' . e($v) ?></option><?php endforeach ?></select>
+  <select id="min_skill" name="min_skill"><?php foreach (skills() as $k => $v): ?><option value="<?= $k ?>" <?= (int)$ev['min_skill'] === $k ? 'selected' : '' ?>><?= $k === 1 ? 'Alle Kinder' : 'Ab Stufe ' . e($v) ?></option><?php endforeach ?></select>
   <label for="info">Kurzinfo (z.B. «Findet statt, wir gehen biken»)</label><input type="text" id="info" name="info" value="<?= e($ev['info']) ?>">
   <button class="btn">Speichern</button>
   <a class="note" href="<?= $id ? 'event.php?id=' . $id : 'index.php' ?>">Abbrechen</a>

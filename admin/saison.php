@@ -69,6 +69,14 @@ layout_head('Saisonplanung', admin_nav(), 'saison.php');
   <div class="row"><a class="btn small" href="templates.php">Vorlagen öffnen</a></div>
 </div>
 
+<?php if (has_role($me, 'admin')): ?>
+<div class="card stack">
+  <div class="row between"><h3>Einstufungen</h3><span class="row tight"><?php foreach (skill_levels() as $l): ?><span class="piste p-<?= piste($l['level']) ?>" title="<?= e($l['name']) ?>"></span><?php endforeach ?></span></div>
+  <p class="note">Namen, Farben und Anzahl der Stufen festlegen, nach denen die Kinder eingestuft werden.</p>
+  <div class="row"><a class="btn small" href="skills.php">Einstufungen öffnen</a></div>
+</div>
+
+<?php endif ?>
 <form method="post" class="card stack" id="serie"><?= csrf_field() ?><input type="hidden" name="action" value="series">
   <div class="row between"><h3>Termine als Serie erstellen</h3><span class="pill"><?= $nEvents ?> Events in der Saison</span></div>
   <p class="note">Erstellt für jede Woche im Zeitraum einen Entwurf aus der Vorlage (am Wochentag der Vorlage). So können sich die Leiter schon zu Saisonbeginn eintragen.

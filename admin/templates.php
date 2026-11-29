@@ -51,7 +51,7 @@ if (is_post()) {
                 'place'         => trim((string)$_POST['place']),
                 'material'      => trim((string)$_POST['material']),
                 'details'       => trim(mb_substr((string)$_POST['details'], 0, 5000)),
-                'min_skill'     => max(1, min(5, (int)$_POST['min_skill'])),
+                'min_skill'     => skill_clamp((int)$_POST['min_skill']),
                 'deadline_days' => max(0, min(30, (int)$_POST['deadline_days'])),
             ];
             if ($data['name'] === '' || $data['title'] === '') {
@@ -101,7 +101,7 @@ function tpl_form(array $t, array $cats): void
       <textarea id="<?= $p ?>d" name="details" rows="3"><?= e($t['details']) ?></textarea>
       <div class="row">
         <span class="stack grow"><label for="<?= $p ?>s">Wer darf sich anmelden?</label>
-          <select id="<?= $p ?>s" name="min_skill"><?php foreach (SKILLS as $k => $v): ?><option value="<?= $k ?>" <?= (int)$t['min_skill'] === $k ? 'selected' : '' ?>><?= $k === 1 ? 'Alle Kinder' : 'Ab ' . e($v) ?></option><?php endforeach ?></select></span>
+          <select id="<?= $p ?>s" name="min_skill"><?php foreach (skills() as $k => $v): ?><option value="<?= $k ?>" <?= (int)$t['min_skill'] === $k ? 'selected' : '' ?>><?= $k === 1 ? 'Alle Kinder' : 'Ab ' . e($v) ?></option><?php endforeach ?></select></span>
         <span class="stack grow"><label for="<?= $p ?>a">Anmeldeschluss</label>
           <select id="<?= $p ?>a" name="deadline_days"><?php foreach ([0, 1, 2, 3, 4, 5, 7, 10, 14, 21] as $dd): ?><option value="<?= $dd ?>" <?= (int)$t['deadline_days'] === $dd ? 'selected' : '' ?>><?= $dd === 0 ? 'am selben Tag' : $dd . ' Tage vorher' ?>, 20:00</option><?php endforeach ?></select></span>
       </div>
