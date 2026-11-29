@@ -1,5 +1,5 @@
 <?php
-// Liefert Anhänge von Events aus. Zugriff für eingeloggte Leiter oder Familien mit gültigem Link,
+// Liefert Anhänge von Events aus. Zugriff für eingeloggte Leiter oder Eltern mit gültigem Link,
 // für Familien nur bei freigeschalteten oder abgesagten Events.
 
 declare(strict_types=1);
@@ -15,9 +15,7 @@ if ($file) {
         $allowed = true;
     } elseif ($file['status'] !== 'draft') {
         $token = (string)($_GET['f'] ?? $_COOKIE['familie'] ?? '');
-        $fam = db()->prepare('SELECT 1 FROM families WHERE token = ?');
-        $fam->execute([$token]);
-        $allowed = preg_match('/^[a-f0-9]{32}$/', $token) && $fam->fetchColumn();
+        $allowed = parent_by_token($token) !== null;
     }
 }
 $path = $file ? upload_dir() . '/' . basename($file['stored_name']) : '';
