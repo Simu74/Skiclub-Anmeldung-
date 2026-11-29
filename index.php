@@ -1,5 +1,6 @@
 <?php
-// Eltern-Seite. Jede Familie hat einen persönlichen Link (?f=...), kein Passwort.
+// Eltern-Seite. Jeder Elternteil hat einen persönlichen Link (?f=...), kein Passwort.
+// Mehrere Elternteile einer Familie sehen dieselben Kinder und Anmeldungen.
 
 declare(strict_types=1);
 require __DIR__ . '/inc/bootstrap.php';
@@ -7,9 +8,10 @@ require __DIR__ . '/inc/bootstrap.php';
 $pdo = db();
 $token = (string)($_GET['f'] ?? $_COOKIE['familie'] ?? '');
 $family = null;
-if ($token !== '' && preg_match('/^[a-f0-9]{32}$/', $token)) {
-    $st = $pdo->prepare('SELECT * FROM families WHERE token = ?');
-    $st->execute([$token]);
+$parent = $token !== '' ? parent_by_token($token) : null;
+if ($parent) {
+    $st = $pdo->prepare('SELECT * FROM families WHERE id = ?');
+    $st->execute([$parent['family_id']]);
     $family = $st->fetch() ?: null;
 }
 
@@ -26,10 +28,10 @@ if ($family && ($_GET['abmelden'] ?? '') === '1') {
     ?>
     <div><p class="eyebrow"><?= e($config['site_name']) ?></p><h1>Abmelden</h1></div>
     <form method="post" class="card stack"><?= csrf_field() ?>
-      <p>Möchten Sie Familie <b><?= e($family['name']) ?></b> auf diesem Gerät abmelden?</p>
+      <p>Möchten Sie <b><?= e(parent_name($parent)) ?></b> (Familie <?= e($family['name']) ?>) auf diesem Gerät abmelden?</p>
       <p class="note">Danach brauchen Sie wieder Ihren persönlichen Link aus WhatsApp, um sich anzumelden.</p>
       <button class="btn">Ja, abmelden</button>
-      <a class="note" href="index.php?f=<?= e($family['token']) ?>">Nein, zurück</a>
+      <a class="note" href="index.php?f=<?= e($parent['token']) ?>">Nein, zurück</a>
     </form>
     <?php
     layout_foot();
@@ -51,7 +53,7 @@ if (!$family) {
 }
 
 // Link merken, damit die Seite auch ohne Link (z.B. vom Startbildschirm) wieder aufgeht.
-setcookie('familie', $family['token'], [
+setcookie('familie', $parent['token'], [
     'expires' => time() + 400 * 86400, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax',
     'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
 ]);
@@ -60,13 +62,40 @@ $st = $pdo->prepare('SELECT * FROM kids WHERE family_id = ? AND active = 1 ORDER
 $st->execute([$family['id']]);
 $kids = $st->fetchAll();
 $kidIds = array_map('intval', array_column($kids, 'id'));
-$self = '?f=' . $family['token'];
+$self = '?f=' . $parent['token'];
+$parents = family_parents((int)$family['id']);
+$parentById = array_column($parents, null, 'id');
+$multi = count($parents) > 1;
 
 function load_event(int $id): ?array
 {
     $st = db()->prepare("SELECT * FROM events WHERE id = ? AND status <> 'draft'");
     $st->execute([$id]);
     return $st->fetch() ?: null;
+}
+
+/** «Angemeldet von Papa, Sa 28.11.» – nur, wenn die Familie mehrere Elternteile hat. */
+function who_answered(array $r, array $kids, array $parentById, string $familyName, int $meId): string
+{
+    if (count($parentById) < 2) {
+        return '';
+    }
+    $parts = [];
+    foreach ($kids as $k) {
+        $reg = $r[$k['id']] ?? null;
+        if (!$reg || !$reg['by_at']) continue;
+        if (!$reg['by_parent_id']) $who = 'der Leitung';
+        elseif (!isset($parentById[$reg['by_parent_id']])) continue;
+        else $who = (int)$reg['by_parent_id'] === $meId ? 'Ihnen' : parent_name($parentById[$reg['by_parent_id']], $familyName);
+        $what = $reg['status'] === 'in' ? 'angemeldet' : 'abgemeldet';
+        $parts["$what von $who, " . fmt_date(substr((string)$reg['by_at'], 0, 10))][] = $k['first_name'];
+    }
+    if (count($parts) === 1) {
+        return ucfirst(array_key_first($parts));
+    }
+    $out = [];
+    foreach ($parts as $txt => $names) $out[] = implode(', ', $names) . ': ' . $txt;
+    return implode(' · ', $out);
 }
 
 if (is_post()) {
@@ -80,34 +109,42 @@ if (is_post()) {
             flash('Dieses Event ist nicht mehr offen.');
             redirect($self);
         }
+        // by_parent_id/by_at nur nachführen, wenn sich der Status ändert («angemeldet von …»)
         $up = $pdo->prepare(
-            "INSERT INTO registrations (event_id, kid_id, status, reason, note, updated_at)
-             VALUES (?, ?, ?, ?, ?, datetime('now'))
+            "INSERT INTO registrations (event_id, kid_id, status, reason, note, updated_at, by_parent_id, by_at)
+             VALUES (?, ?, ?, ?, ?, datetime('now'), " . (int)$parent['id'] . ", datetime('now', 'localtime'))
              ON CONFLICT(event_id, kid_id) DO UPDATE SET status = excluded.status,
-               reason = excluded.reason, note = excluded.note, updated_at = excluded.updated_at"
+               reason = excluded.reason, note = excluded.note, updated_at = excluded.updated_at,
+               by_parent_id = CASE WHEN registrations.status <> excluded.status OR registrations.reason <> excluded.reason THEN excluded.by_parent_id ELSE registrations.by_parent_id END,
+               by_at = CASE WHEN registrations.status <> excluded.status OR registrations.reason <> excluded.reason THEN excluded.by_at ELSE registrations.by_at END"
         );
+        $st = $pdo->prepare('SELECT kid_id, status, reason FROM registrations WHERE event_id = ?');
+        $st->execute([$event['id']]);
+        $before = array_column($st->fetchAll(), null, 'kid_id');
+        $changes = [];
+        $kidName = array_column($kids, 'first_name', 'id');
         if ($action === 'register') {
             if (deadline_passed($event)) {
                 flash('Der Anmeldeschluss ist vorbei. Bitte direkt bei der Leitung melden.');
                 redirect($self);
             }
             $note = trim(mb_substr((string)($_POST['note'] ?? ''), 0, 300));
-            $st = $pdo->prepare('SELECT kid_id, status FROM registrations WHERE event_id = ?');
-            $st->execute([$event['id']]);
-            $before = array_column($st->fetchAll(), 'status', 'kid_id');
             foreach ($kids as $k) {
                 $id = (int)$k['id'];
+                $was = $before[$id]['status'] ?? '';
                 if (in_array($id, $chosen, true) && $k['skill'] >= $event['min_skill']) {
                     $up->execute([$event['id'], $id, 'in', '', $note]);
-                } elseif (($before[$id] ?? '') === 'in' || (!$chosen && !isset($before[$id]))) {
+                    if ($was !== 'in') $changes[$kidName[$id]] = 'angemeldet';
+                } elseif ($was === 'in' || (!$chosen && $was === '')) {
                     // abgemeldet, oder «niemand kommt» als Antwort festhalten
                     $up->execute([$event['id'], $id, 'out', 'Verhindert', '']);
+                    $changes[$kidName[$id]] = 'kommt nicht';
                 }
             }
             if (!empty($_POST['driver'])) {
                 $seats = max(1, min(8, (int)($_POST['seats'] ?? 1)));
-                $pdo->prepare('INSERT OR REPLACE INTO drivers (event_id, family_id, seats, note) VALUES (?, ?, ?, ?)')
-                    ->execute([$event['id'], $family['id'], $seats, trim(mb_substr((string)($_POST['driver_note'] ?? ''), 0, 200))]);
+                $pdo->prepare('INSERT OR REPLACE INTO drivers (event_id, family_id, seats, note, parent_id) VALUES (?, ?, ?, ?, ?)')
+                    ->execute([$event['id'], $family['id'], $seats, trim(mb_substr((string)($_POST['driver_note'] ?? ''), 0, 200)), $parent['id']]);
             } else {
                 $pdo->prepare('DELETE FROM drivers WHERE event_id = ? AND family_id = ?')->execute([$event['id'], $family['id']]);
             }
@@ -116,10 +153,60 @@ if (is_post()) {
             $reason = in_array($_POST['reason'] ?? '', ['Krank', 'Verhindert', 'Anderes'], true) ? $_POST['reason'] : 'Verhindert';
             foreach ($chosen as $id) {
                 $up->execute([$event['id'], $id, 'out', $reason, '']);
+                if (($before[$id]['status'] ?? '') !== 'out' || $before[$id]['reason'] !== $reason) {
+                    $changes[$kidName[$id]] = 'abgemeldet (' . $reason . ')';
+                }
             }
             flash($chosen ? 'Abgemeldet. Die Leiter sehen es sofort.' : 'Bitte ein Kind auswählen.');
         }
+        notify_other_parents($parent, $event, $changes);
         redirect($self);
+    }
+
+    // «Zuständig in dieser Woche» setzen oder aufheben
+    if ($action === 'duty') {
+        $date = (string)($_POST['date'] ?? '');
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            $week = week_of($date)[0];
+            $pid = (int)($_POST['parent_id'] ?? 0);
+            if (isset($parentById[$pid])) {
+                $pdo->prepare('INSERT OR REPLACE INTO parent_duty (family_id, week, parent_id) VALUES (?, ?, ?)')->execute([$family['id'], $week, $pid]);
+                flash(parent_name($parentById[$pid], $family['name']) . ' ist in dieser Woche zuständig.');
+            } else {
+                $pdo->prepare('DELETE FROM parent_duty WHERE family_id = ? AND week = ?')->execute([$family['id'], $week]);
+                flash('Zuständigkeit aufgehoben.');
+            }
+        }
+        redirect($self . (($_POST['back'] ?? '') === 'eltern' ? '&view=eltern' : ''));
+    }
+
+    // Eigene Angaben (Name, Handy, E-Mail, Info per E-Mail)
+    if ($action === 'me') {
+        $pdo->prepare('UPDATE parents SET name = ?, phone = ?, email = ?, notify = ? WHERE id = ?')->execute([
+            trim(mb_substr((string)($_POST['name'] ?? ''), 0, 60)),
+            trim(mb_substr((string)($_POST['phone'] ?? ''), 0, 40)),
+            clean_email((string)($_POST['email'] ?? '')),
+            empty($_POST['notify']) ? 0 : 1,
+            $parent['id'],
+        ]);
+        flash(trim((string)($_POST['email'] ?? '')) !== '' && clean_email((string)$_POST['email']) === ''
+            ? 'Gespeichert, aber die E-Mail-Adresse ist ungültig.' : 'Angaben gespeichert.');
+        redirect($self . '&view=eltern');
+    }
+
+    // Weiteren Elternteil einladen: bekommt einen eigenen Link für dieselben Kinder
+    if ($action === 'invite') {
+        $name = trim((string)($_POST['name'] ?? ''));
+        if ($name === '') {
+            flash('Bitte einen Namen eingeben.');
+        } elseif (count($parents) >= MAX_PARENTS) {
+            flash('Es sind schon ' . MAX_PARENTS . ' Elternteile erfasst. Bitte bei der Leitung melden.');
+        } else {
+            $new = add_parent((int)$family['id'], $name);
+            $_SESSION['invited'] = $new['id'];
+            flash("Link für $name erstellt. Jetzt per WhatsApp senden.");
+        }
+        redirect($self . '&view=eltern');
     }
 
     if ($action === 'kid') {
@@ -136,9 +223,88 @@ if (is_post()) {
     }
 }
 
-$view = $_GET['view'] ?? 'events';
-$nav = [$self => 'Trainings', $self . '&view=kinder' => 'Meine Kinder'];
-layout_head('Anmeldung', $nav, $view === 'kinder' ? $self . '&view=kinder' : $self, ['label' => 'Familie ' . $family['name'], 'href' => $self . '&abmelden=1']);
+$view = in_array($_GET['view'] ?? '', ['kinder', 'eltern'], true) ? $_GET['view'] : 'events';
+$nav = [$self => 'Trainings', $self . '&view=kinder' => 'Meine Kinder', $self . '&view=eltern' => 'Eltern'];
+$me = $parentById[$parent['id']];
+$myLabel = 'Familie ' . $family['name'] . (trim($me['name']) !== '' ? ' · ' . $me['name'] : '');
+layout_head('Anmeldung', $nav, $view === 'events' ? $self : $self . '&view=' . $view, ['label' => $myLabel, 'href' => $self . '&abmelden=1']);
+
+if ($view === 'eltern'):
+    $invited = isset($_SESSION['invited'], $parentById[$_SESSION['invited']]) ? $parentById[$_SESSION['invited']] : null;
+    unset($_SESSION['invited']);
+    $duties = [];
+    $st = $pdo->prepare("SELECT week, parent_id FROM parent_duty WHERE family_id = ? AND week >= ?");
+    $st->execute([$family['id'], week_of(date('Y-m-d'))[0]]);
+    $duties = array_column($st->fetchAll(), 'parent_id', 'week');
+    $st = $pdo->prepare("SELECT date FROM events WHERE status = 'open' AND date >= date('now', 'localtime') ORDER BY date");
+    $st->execute();
+    $weeks = [];
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $d) $weeks[week_of($d)[0]][] = $d;
+?>
+  <div><p class="eyebrow">Familie <?= e($family['name']) ?></p><h1>Eltern</h1>
+    <p class="note">Jeder Elternteil hat einen eigenen Link. Alle sehen dieselben Kinder und Anmeldungen, und bei jeder Anmeldung steht, wer sie gemacht hat.</p></div>
+
+  <form method="post" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="me">
+    <h2>Meine Angaben</h2>
+    <label for="pname">Mein Name</label>
+    <input type="text" id="pname" name="name" maxlength="60" value="<?= e($me['name']) ?>" placeholder="z.B. Anna oder Papa">
+    <label for="pphone">Handy</label>
+    <input type="tel" id="pphone" name="phone" maxlength="40" value="<?= e($me['phone']) ?>" placeholder="079 123 45 67">
+    <label for="pmail">E-Mail (freiwillig)</label>
+    <input type="email" id="pmail" name="email" maxlength="120" value="<?= e($me['email']) ?>" placeholder="name@beispiel.ch">
+    <label class="switch"><span><b>Info per E-Mail</b><br><span class="note">wenn ein anderer Elternteil an- oder abmeldet</span></span>
+      <input type="checkbox" name="notify" value="1" <?= $me['notify'] ? 'checked' : '' ?>></label>
+    <p class="note">Ihr Name ist für die anderen Elternteile sichtbar. Ihr Handy sehen andere Familien nur, wenn Sie eine Fahrgelegenheit anbieten.</p>
+    <button class="btn ghost">Speichern</button>
+  </form>
+
+  <div class="card stack">
+    <h2>Elternteile</h2>
+    <?php foreach ($parents as $p): ?>
+      <p><b><?= e(parent_name($p, $family['name'])) ?></b><?= (int)$p['id'] === (int)$parent['id'] ? ' <span class="note">(Sie)</span>' : '' ?>
+        <?php if ($p['email'] !== '' && $p['notify']): ?><br><span class="note">bekommt Info per E-Mail</span><?php endif ?></p>
+    <?php endforeach ?>
+    <?php if ($invited): $msg = "Hallo {$invited['name']}! Hier ist dein persönlicher Link für die Anmeldung von " . implode(', ', array_column($kids, 'first_name')) . " im {$config['site_name']}:\n" . parent_link($invited) . "\n\nTipp: Link speichern oder zum Startbildschirm hinzufügen. Bitte nicht weitergeben."; ?>
+      <div class="banner ok"><span class="dot"></span><div><b>Link für <?= e($invited['name']) ?></b>
+        <p>Senden Sie diesen Link an <?= e($invited['name']) ?>. Er funktioniert nur für Ihre Familie.</p></div></div>
+      <a class="btn" target="_blank" rel="noopener" href="<?= e(wa_link($msg)) ?>">Link per WhatsApp senden</a>
+      <div class="row"><input type="text" id="invlink" value="<?= e(parent_link($invited)) ?>" readonly class="linkfield" aria-label="Link">
+        <button type="button" class="btn ghost small" data-copy="invlink">Link kopieren</button></div>
+    <?php endif ?>
+    <?php if (count($parents) < MAX_PARENTS): ?>
+    <details class="sheet"><summary class="btn ghost small">+ Elternteil einladen</summary>
+      <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="invite">
+        <p class="note">Zum Beispiel der andere Elternteil, wenn sich beide abwechselnd um die Anmeldungen kümmern. Er bekommt einen eigenen Link.</p>
+        <label for="iname">Name</label><input type="text" id="iname" name="name" maxlength="60" required placeholder="z.B. Marco oder Mama">
+        <button class="btn">Link erstellen</button>
+      </form>
+    </details>
+    <?php endif ?>
+    <p class="note">Einen Elternteil entfernen kann nur die Leitung.</p>
+  </div>
+
+  <?php if ($multi): ?>
+  <div class="card stack">
+    <h2>Wer ist wann zuständig?</h2>
+    <p class="note">Freiwillig. Wer zuständig ist, bekommt die Erinnerung vor dem Anmeldeschluss. Die anderen sehen, wer sich darum kümmert.</p>
+    <?php foreach ($weeks as $week => $dates): $cur = $duties[$week] ?? 0; ?>
+      <form method="post" class="row between"><?= csrf_field() ?><input type="hidden" name="action" value="duty"><input type="hidden" name="back" value="eltern">
+        <input type="hidden" name="date" value="<?= e($week) ?>">
+        <span>Woche <?= date('d.m.', strtotime($week)) ?><br><span class="note"><?= e(implode(', ', array_map('fmt_date', array_unique($dates)))) ?></span></span>
+        <select name="parent_id" data-autosubmit aria-label="Zuständig Woche <?= date('d.m.', strtotime($week)) ?>">
+          <option value="0">niemand bestimmt</option>
+          <?php foreach ($parents as $p): ?><option value="<?= (int)$p['id'] ?>" <?= (int)$cur === (int)$p['id'] ? 'selected' : '' ?>><?= e(parent_name($p, $family['name'])) ?></option><?php endforeach ?>
+        </select>
+        <noscript><button class="btn ghost small">OK</button></noscript>
+      </form>
+    <?php endforeach ?>
+    <?php if (!$weeks): ?><p>Im Moment sind keine Trainings ausgeschrieben.</p><?php endif ?>
+  </div>
+  <?php endif ?>
+<?php
+    layout_foot();
+    exit;
+endif;
 
 if ($view === 'kinder'): ?>
   <div><p class="eyebrow">Einmal erfasst, immer vorgewählt</p><h1>Meine Kinder</h1></div>
@@ -203,10 +369,13 @@ $regs = [];
 $drivers = [];
 if ($events && $kidIds) {
     $in = implode(',', $kidIds);
-    foreach ($pdo->query("SELECT event_id, kid_id, status, reason FROM registrations WHERE kid_id IN ($in)") as $r) {
+    foreach ($pdo->query("SELECT event_id, kid_id, status, reason, by_parent_id, by_at FROM registrations WHERE kid_id IN ($in)") as $r) {
         $regs[$r['event_id']][$r['kid_id']] = $r;
     }
 }
+$st = $pdo->prepare('SELECT week, parent_id FROM parent_duty WHERE family_id = ?');
+$st->execute([$family['id']]);
+$dutyMap = array_column($st->fetchAll(), 'parent_id', 'week');
 $st = $pdo->prepare('SELECT event_id, seats, note FROM drivers WHERE family_id = ?');
 $st->execute([$family['id']]);
 $drivers = array_column($st->fetchAll(), null, 'event_id');
@@ -216,7 +385,10 @@ $rides = [];
 $eventLeaders = [];
 if ($events) {
     $ids = implode(',', array_map('intval', array_column($events, 'id')));
-    $st = $pdo->prepare("SELECT d.event_id, d.seats, d.note, f.name, f.phone FROM drivers d JOIN families f ON f.id = d.family_id
+    // Kontakt: der Elternteil, der die Fahrgelegenheit eingetragen hat (sonst der erste mit Handy)
+    $st = $pdo->prepare("SELECT d.event_id, d.seats, d.note, f.name, COALESCE(p.name, '') AS parent_name,
+            COALESCE(NULLIF(p.phone, ''), (SELECT q.phone FROM parents q WHERE q.family_id = f.id AND q.phone <> '' ORDER BY q.id LIMIT 1), '') AS phone
+        FROM drivers d JOIN families f ON f.id = d.family_id LEFT JOIN parents p ON p.id = d.parent_id
         WHERE d.event_id IN ($ids) AND d.family_id <> ? ORDER BY f.name");
     $st->execute([$family['id']]);
     foreach ($st as $d) $rides[$d['event_id']][] = $d;
@@ -228,7 +400,8 @@ if ($events) {
     }
 }
 ?>
-  <div><p class="eyebrow"><?= e($config['site_name']) ?></p><h1>Hallo Familie <?= e($family['name']) ?></h1></div>
+  <div><p class="eyebrow"><?= e($config['site_name']) ?></p><h1>Hallo <?= trim($me['name']) !== '' ? e($me['name']) : 'Familie ' . e($family['name']) ?></h1>
+    <?php if (!$multi): ?><p class="note">Kümmert sich ein anderer Elternteil manchmal um die Anmeldung? Unter <a href="<?= e($self) ?>&amp;view=eltern">Eltern</a> einen eigenen Link für ihn erstellen.</p><?php endif ?></div>
 
   <?php if ($events): $next = $events[0]; ?>
     <div class="banner <?= $next['status'] === 'cancelled' ? 'cancel' : 'ok' ?>">
@@ -255,7 +428,8 @@ if ($events) {
     <div class="row between"><span class="date"><?= fmt_date($ev['date']) ?><?= $ev['time_text'] !== '' ? ' · ' . e($ev['time_text']) : '' ?></span>
       <span class="pill <?= e($ev['type']) ?>"><?= e(category_name($ev)) ?></span></div>
     <h3><?= e($ev['title']) ?></h3>
-    <p class="note">Niemand angemeldet<?= isset($drivers[$ev['id']]) ? ' · Sie fahren mit ' . (int)$drivers[$ev['id']]['seats'] . ' Plätzen' : '' ?></p>
+    <p class="note">Niemand angemeldet<?= isset($drivers[$ev['id']]) ? ' · Sie fahren mit ' . (int)$drivers[$ev['id']]['seats'] . ' Plätzen' : '' ?>
+      <?php if ($by = who_answered($r, $kids, $parentById, $family['name'], (int)$parent['id'])): ?><br><?= e($by) ?><?php endif ?></p>
     <?php if (!$closed): ?>
     <details class="sheet">
       <summary class="btn ghost small">Anmeldung ändern</summary>
@@ -273,13 +447,19 @@ if ($events) {
       <?php if ($ev['material'] !== ''): ?><dt>Mitnehmen</dt><dd><?= e($ev['material']) ?></dd><?php endif ?>
       <?php if ($ev['info'] !== ''): ?><dt>Info</dt><dd><?= e($ev['info']) ?></dd><?php endif ?>
       <dt>Anmelden bis</dt><dd><?= fmt_deadline($ev['deadline']) ?></dd>
+      <?php if ($multi && !$cancelled): $duty = $dutyMap[week_of($ev['date'])[0]] ?? 0; ?><dt>Zuständig</dt><dd>
+        <form method="post" class="row tight"><?= csrf_field() ?><input type="hidden" name="action" value="duty"><input type="hidden" name="date" value="<?= e($ev['date']) ?>">
+          <select name="parent_id" data-autosubmit aria-label="Zuständig in dieser Woche">
+            <option value="0">niemand bestimmt</option>
+            <?php foreach ($parents as $p): ?><option value="<?= (int)$p['id'] ?>" <?= (int)$duty === (int)$p['id'] ? 'selected' : '' ?>><?= e(parent_name($p, $family['name'])) ?><?= (int)$p['id'] === (int)$parent['id'] ? ' (ich)' : '' ?></option><?php endforeach ?>
+          </select><noscript><button class="btn ghost small">OK</button></noscript></form></dd><?php endif ?>
       <?php if ($closed && !empty($eventLeaders[$ev['id']])): ?><dt>Leiter</dt><dd><?= e(implode(', ', $eventLeaders[$ev['id']])) ?></dd><?php endif ?>
     </dl>
     <?php if ($ev['details'] !== ''): ?>
       <details class="more" <?= mb_strlen($ev['details']) < 280 ? 'open' : '' ?>><summary>Infos</summary><?= format_text($ev['details']) ?></details>
     <?php endif ?>
     <?php foreach (event_files((int)$ev['id']) as $f): ?>
-      <a class="file" href="download.php?id=<?= (int)$f['id'] ?>&amp;f=<?= e($family['token']) ?>" target="_blank" rel="noopener">📎 <?= e($f['orig_name']) ?> <span class="note">(<?= fmt_size((int)$f['size']) ?>)</span></a>
+      <a class="file" href="download.php?id=<?= (int)$f['id'] ?>&amp;f=<?= e($parent['token']) ?>" target="_blank" rel="noopener">📎 <?= e($f['orig_name']) ?> <span class="note">(<?= fmt_size((int)$f['size']) ?>)</span></a>
     <?php endforeach ?>
 
     <?php if ($cancelled): ?>
@@ -291,14 +471,15 @@ if ($events) {
           <?php foreach ($mineOut as $k): ?><span class="chip"><?= e($k['first_name']) ?>: abgemeldet</span><?php endforeach ?>
           <?php if (isset($drivers[$ev['id']])): ?><span class="chip yes">Sie fahren · <?= (int)$drivers[$ev['id']]['seats'] ?> Plätze</span><?php endif ?>
         </div>
+        <?php if ($by = who_answered($r, $kids, $parentById, $family['name'], (int)$parent['id'])): ?><p class="note"><?= e($by) ?></p><?php endif ?>
       <?php endif ?>
 
       <?php if ($mineIn && !isset($drivers[$ev['id']])): $evRides = $rides[$ev['id']] ?? []; ?>
         <div class="drivers">
           <b>Fahrgelegenheiten</b>
           <?php foreach ($evRides as $d):
-              $msg = 'Hallo Familie ' . $d['name'] . ', hätten Sie für «' . $ev['title'] . '» am ' . fmt_date($ev['date']) . ' noch Platz für ' . implode(' und ', array_column($mineIn, 'first_name')) . '? Familie ' . $family['name']; ?>
-            <p>🚗 <b>Familie <?= e($d['name']) ?></b> · <?= (int)$d['seats'] ?> <?= (int)$d['seats'] === 1 ? 'Platz' : 'Plätze' ?><?= $d['note'] !== '' ? '<br><span class="note">' . e($d['note']) . '</span>' : '' ?>
+              $msg = 'Hallo ' . ($d['parent_name'] !== '' ? $d['parent_name'] : 'Familie ' . $d['name']) . ', hätten Sie für «' . $ev['title'] . '» am ' . fmt_date($ev['date']) . ' noch Platz für ' . implode(' und ', array_column($mineIn, 'first_name')) . '? ' . (trim($me['name']) !== '' ? $me['name'] . ', ' : '') . 'Familie ' . $family['name']; ?>
+            <p>🚗 <b>Familie <?= e($d['name']) ?><?= $d['parent_name'] !== '' ? ' (' . e($d['parent_name']) . ')' : '' ?></b> · <?= (int)$d['seats'] ?> <?= (int)$d['seats'] === 1 ? 'Platz' : 'Plätze' ?><?= $d['note'] !== '' ? '<br><span class="note">' . e($d['note']) . '</span>' : '' ?>
               <?php if ($d['phone'] !== ''): ?><br><a href="<?= e(wa_link($msg, $d['phone'])) ?>" target="_blank" rel="noopener">WhatsApp</a> · <a href="tel:<?= e(preg_replace('/[^0-9+]/', '', $d['phone'])) ?>">Anrufen</a><?php endif ?></p>
           <?php endforeach ?>
           <?php if (!$evRides): ?><p class="note">Noch keine Familie bietet Plätze an.</p><?php endif ?>

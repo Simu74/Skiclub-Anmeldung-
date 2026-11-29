@@ -213,3 +213,6 @@ details.edit > summary::-webkit-details-marker { display: none; }
 details.edit[open] > summary { margin-bottom: 8px; }
 .drivers { margin: 8px 0 0; padding: 10px 12px; background: var(--accent-soft); border-radius: 10px; }
 .drivers p { margin: 4px 0; }
+.parent { padding: 8px 0; border-top: 1px solid var(--line); }
+.parent p { margin: 0; }
+dd form.row.tight select { padding: 4px 8px; min-height: 0; width: auto; }
