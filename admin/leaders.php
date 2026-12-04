@@ -4,7 +4,11 @@ require dirname(__DIR__) . '/inc/bootstrap.php';
 
 $me = require_leader();
 $isAdmin = has_role($me, 'admin');
-$isHead = has_role($me, 'hauptleiter');   // Leiter sehen nur ihre Einstellungen, nicht das ganze Team
+$isHead = has_role($me, 'hauptleiter');
+if (!$isHead) {
+    // Leiter haben keine Team-Seite, nur ihre Einstellungen
+    redirect('settings.php');
+}
 $pdo = db();
 
 function admin_count(): int
@@ -17,20 +21,7 @@ if (is_post()) {
     $a = $_POST['action'] ?? '';
     $role = array_key_exists($_POST['role'] ?? '', ROLES) ? $_POST['role'] : 'leiter';
     $lid = (int)($_POST['leader_id'] ?? 0);
-    if ($a === 'password') {
-        $new = (string)($_POST['password'] ?? '');
-        if (!password_verify((string)($_POST['current'] ?? ''), $me['pass_hash'])) {
-            flash('Das aktuelle Passwort stimmt nicht.');
-        } elseif (strlen($new) < 10) {
-            flash('Das neue Passwort braucht mindestens 10 Zeichen.');
-        } else {
-            $pdo->prepare('UPDATE leaders SET pass_hash = ? WHERE id = ?')->execute([password_hash($new, PASSWORD_DEFAULT), $me['id']]);
-            flash('Passwort geändert.');
-        }
-    } elseif ($a === 'phone') {
-        $pdo->prepare('UPDATE leaders SET phone = ? WHERE id = ?')->execute([trim((string)$_POST['phone']), $me['id']]);
-        flash('Handynummer gespeichert.');
-    } elseif ($isAdmin && $a === 'add') {
+    if ($isAdmin && $a === 'add') {
         $user = trim((string)$_POST['username']);
         $pass = (string)$_POST['password'];
         $exists = $pdo->prepare('SELECT 1 FROM leaders WHERE username = ?');
@@ -85,23 +76,11 @@ if (is_post()) {
 
 // Team nach Rolle unterteilt (Admins, Hauptleiter, Leiter), innerhalb alphabetisch A–Z
 $byRole = ['admin' => [], 'hauptleiter' => [], 'leiter' => []];
-if ($isHead) {
-    foreach ($pdo->query('SELECT * FROM leaders ORDER BY name COLLATE NOCASE') as $l) $byRole[$l['role']][] = $l;
-}
+foreach ($pdo->query('SELECT * FROM leaders ORDER BY name COLLATE NOCASE') as $l) $byRole[$l['role']][] = $l;
 $roleTitles = ['leiter' => 'Leiter', 'hauptleiter' => 'Hauptleiter', 'admin' => 'Admins'];
-layout_head($isHead ? 'Team' : 'Einstellungen', admin_nav(), 'leaders.php');
+layout_head('Team', admin_nav(), settings_home()[0]);
 ?>
-<?php if (!$isHead): ?>
-<div><p class="eyebrow"><?= e($me['name']) ?></p><h1>Einstellungen</h1></div>
-
-<div class="card stack">
-  <h3>Mein Plan drucken</h3>
-  <p class="note">Für die ganze Saison, zum Ausdrucken oder als PDF.</p>
-  <a class="btn" href="plan.php?druck=mein">Meine Einsätze</a>
-  <a class="btn ghost" href="plan.php?druck=termine">Alle Termine (Übersicht)</a>
-</div>
-<?php else: ?>
-<div><p class="eyebrow">Team</p><h1>Leiter &amp; Rollen</h1></div>
+<div><p class="eyebrow"><a href="<?= settings_home()[0] ?>">← <?= settings_home()[1] ?></a></p><h1>Team: Leiter &amp; Rollen</h1></div>
 
 <?php foreach ($byRole as $rk => $people): if (!$people) continue; ?>
 <div class="card">
@@ -134,8 +113,8 @@ layout_head($isHead ? 'Team' : 'Einstellungen', admin_nav(), 'leaders.php');
 <div class="card">
   <h3>Was darf welche Rolle?</h3>
   <p><b>Leiter:</b> trägt sich in «Meine Planung» ein, leitet Gruppen, erfasst Präsenz und Rückmeldungen zu Kindern. Nur Leiter erscheinen in der Leiterplanung und in den Gruppen.</p>
-  <p><b>Hauptleiter:</b> plant: Events erstellen, freischalten und absagen, Leiterplanung führen, Gruppen einteilen, Familien, Vorlagen, WhatsApp-Nachrichten. Leitet selber keine Gruppe.</p>
-  <p><b>Admin:</b> alles vom Hauptleiter, zusätzlich Team und Rollen verwalten, Statistik, Events löschen.</p>
+  <p><b>Hauptleiter:</b> plant: Events erstellen, freigeben, zurückziehen, absagen und löschen, Leiterplanung führen, Gruppen einteilen, Familien, Vorlagen, WhatsApp-Nachrichten. Leitet selber keine Gruppe.</p>
+  <p><b>Admin:</b> alles vom Hauptleiter, zusätzlich Saisonplanung (Familien, Leiter, Vorlagen, Kommunikation), Team und Rollen, Statistik, Logo.</p>
   <p class="note">Wer plant und selber leitet, braucht zwei Logins: eines als Hauptleiter und eines als Leiter.</p>
 </div>
 
@@ -152,18 +131,4 @@ layout_head($isHead ? 'Team' : 'Einstellungen', admin_nav(), 'leaders.php');
   </form>
 </details>
 <?php endif ?>
-<?php endif ?>
-
-<form method="post" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="phone">
-  <h3>Meine Handynummer</h3>
-  <label for="myphone" class="note">Damit Gruppenlisten direkt an dich gesendet werden können</label>
-  <input type="tel" id="myphone" name="phone" value="<?= e($me['phone']) ?>"><button class="btn ghost small">Speichern</button>
-</form>
-
-<form method="post" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="password">
-  <h3>Mein Passwort ändern</h3>
-  <label for="cur">Aktuelles Passwort</label><input type="password" id="cur" name="current" autocomplete="current-password" required>
-  <label for="np">Neues Passwort (mind. 10 Zeichen)</label><input type="password" id="np" name="password" minlength="10" autocomplete="new-password" required>
-  <button class="btn ghost small">Ändern</button>
-</form>
 <?php layout_foot();

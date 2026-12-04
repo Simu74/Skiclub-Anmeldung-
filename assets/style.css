@@ -217,3 +217,9 @@ details.edit[open] > summary { margin-bottom: 8px; }
 .parent { padding: 8px 0; border-top: 1px solid var(--line); }
 .parent p { margin: 0; }
 dd form.row.tight select { padding: 4px 8px; min-height: 0; width: auto; }
+/* Version 2.0 */
+.version { text-align: center; margin-top: 8px; }
+.appicon { border-radius: 12px; border: 1px solid var(--line); }
+.pill.injured, .chip.injured { background: var(--warn-soft); color: var(--warn); }
+.tplgroup { display: flex; flex-direction: column; gap: 6px; }
+@media print { .version { display: none; } }

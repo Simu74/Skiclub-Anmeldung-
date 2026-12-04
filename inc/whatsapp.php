@@ -26,6 +26,8 @@ function whatsapp_templates(array $ev, array $kidsIn, array $groups, array $driv
     $t['einladung'] = ['label' => 'Einladung', 'text' =>
         "⛷️ *{$ev['title']}*\n📅 $when\n" .
         ($ev['place'] !== '' ? "📍 {$ev['place']}\n" : '') .
+        ($ev['meeting'] !== '' ? "🤝 Treffpunkt: {$ev['meeting']}\n" : '') .
+        ($ev['pickup'] !== '' ? "🏁 Ende: {$ev['pickup']}\n" : '') .
         ($ev['material'] !== '' ? "🎒 {$ev['material']}\n" : '') .
         ($ev['min_skill'] > 1 ? "ℹ️ Für Kinder ab Stufe " . skill_name($ev['min_skill']) . "\n" : '') .
         ($ev['details'] !== '' ? "\n{$ev['details']}\n" : '') .
@@ -37,7 +39,8 @@ function whatsapp_templates(array $ev, array $kidsIn, array $groups, array $driv
         "Bis jetzt sind " . count($kidsIn) . " Kinder angemeldet" . ($silentFamilies ? ", $silentFamilies Familien haben sich noch nicht gemeldet" : '') . ".\n\n👉 $link"];
 
     if ($groups) {
-        $parts = ["📋 *Gruppen {$ev['title']}, " . fmt_date($ev['date']) . "*" . ($ev['place'] !== '' ? "\n📍 {$ev['place']}" : '')];
+        $parts = ["📋 *Gruppen {$ev['title']}, " . fmt_date($ev['date']) . "*" . ($ev['place'] !== '' ? "\n📍 {$ev['place']}" : '')
+            . ($ev['meeting'] !== '' ? "\n🤝 Treffpunkt: {$ev['meeting']}" : '')];
         foreach ($groups as $no => $g) {
             $leader = $leaderById[$g['leader_id']]['name'] ?? 'offen';
             $parts[] = "*Gruppe $no* (Leiter: $leader)\n" . implode("\n", array_map(fn($k) => '• ' . initial_name($k), $g['kids']));
@@ -53,7 +56,8 @@ function whatsapp_templates(array $ev, array $kidsIn, array $groups, array $driv
 
     $t['findet_statt'] = ['label' => 'Findet statt', 'text' =>
         "✅ *{$ev['title']}* am " . fmt_date($ev['date']) . " findet statt!" . ($ev['info'] !== '' ? "\n{$ev['info']}" : '') .
-        ($ev['place'] !== '' ? "\n📍 {$ev['place']}" : '') . ($ev['time_text'] !== '' ? ", {$ev['time_text']}" : '')];
+        ($ev['place'] !== '' ? "\n📍 {$ev['place']}" : '') . ($ev['time_text'] !== '' ? ", {$ev['time_text']}" : '') .
+        ($ev['meeting'] !== '' ? "\n🤝 Treffpunkt: {$ev['meeting']}" : '')];
 
     $t['absage'] = ['label' => 'Absage', 'text' =>
         "❌ *Absage {$ev['title']}, " . fmt_date($ev['date']) . "*\n" . ($ev['info'] !== '' && $ev['info'] !== 'Abgesagt.' ? $ev['info'] : 'Leider müssen wir das Training absagen.') . "\nDie nächsten Trainings seht ihr in der App:\n$link"];

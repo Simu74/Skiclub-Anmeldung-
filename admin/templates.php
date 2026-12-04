@@ -49,6 +49,8 @@ if (is_post()) {
                 'weekday'       => max(0, min(6, (int)$_POST['weekday'])),
                 'time_text'     => trim((string)$_POST['time_text']),
                 'place'         => trim((string)$_POST['place']),
+                'meeting'       => trim(mb_substr((string)($_POST['meeting'] ?? ''), 0, 200)),
+                'pickup'        => trim(mb_substr((string)($_POST['pickup'] ?? ''), 0, 200)),
                 'material'      => trim((string)$_POST['material']),
                 'details'       => trim(mb_substr((string)$_POST['details'], 0, 5000)),
                 'min_skill'     => skill_clamp((int)$_POST['min_skill']),
@@ -78,7 +80,7 @@ if (is_post()) {
 
 $cats = categories();
 $tpls = $pdo->query('SELECT * FROM event_templates ORDER BY sort, name')->fetchAll();
-$blank = ['id' => 0, 'name' => '', 'category_id' => array_key_first($cats), 'title' => '', 'weekday' => 6, 'time_text' => '', 'place' => '',
+$blank = ['id' => 0, 'name' => '', 'category_id' => array_key_first($cats), 'title' => '', 'weekday' => 6, 'time_text' => '', 'place' => '', 'meeting' => '', 'pickup' => '',
     'material' => '', 'details' => '', 'min_skill' => 1, 'deadline_days' => 2];
 
 function tpl_form(array $t, array $cats): void
@@ -95,7 +97,9 @@ function tpl_form(array $t, array $cats): void
           <select id="<?= $p ?>w" name="weekday"><?php foreach (WEEKDAY_NAMES as $d => $dn): ?><option value="<?= $d ?>" <?= (int)$t['weekday'] === $d ? 'selected' : '' ?>><?= $dn ?></option><?php endforeach ?></select></span>
         <span class="stack grow"><label for="<?= $p ?>z">Zeit</label><input type="text" id="<?= $p ?>z" name="time_text" value="<?= e($t['time_text']) ?>"></span>
       </div>
-      <label for="<?= $p ?>o">Ort / Treffpunkt</label><input type="text" id="<?= $p ?>o" name="place" value="<?= e($t['place']) ?>">
+      <label for="<?= $p ?>o">Ort</label><input type="text" id="<?= $p ?>o" name="place" value="<?= e($t['place']) ?>">
+      <label for="<?= $p ?>tp">Treffpunkt</label><input type="text" id="<?= $p ?>tp" name="meeting" maxlength="200" value="<?= e($t['meeting']) ?>" placeholder="z.B. 13.00 Uhr Talstation Skilift">
+      <label for="<?= $p ?>pu">Trainingsende / Abholen</label><input type="text" id="<?= $p ?>pu" name="pickup" maxlength="200" value="<?= e($t['pickup']) ?>" placeholder="z.B. 16.00 Uhr Talstation Skilift">
       <label for="<?= $p ?>m">Mitnehmen</label><input type="text" id="<?= $p ?>m" name="material" value="<?= e($t['material']) ?>">
       <label for="<?= $p ?>d">Infos für Eltern (Freitext)</label>
       <textarea id="<?= $p ?>d" name="details" rows="3"><?= e($t['details']) ?></textarea>
@@ -110,13 +114,13 @@ function tpl_form(array $t, array $cats): void
     <?php
 }
 
-layout_head('Vorlagen', admin_nav(), 'saison.php');
+layout_head('Vorlagen', admin_nav(), settings_home()[0]);
 ?>
-<div><p class="eyebrow"><a href="saison.php">← Saisonplanung</a></p><h1>Kategorien &amp; Vorlagen</h1></div>
+<div><p class="eyebrow"><a href="<?= settings_home()[0] ?>">← <?= settings_home()[1] ?></a></p><h1>Kategorien &amp; Vorlagen</h1></div>
 
 <div class="card">
   <h2>Kategorien</h2>
-  <p class="note">Kategorien gruppieren die Events, z.B. für die Statistik. Die Grundart bestimmt die Farbe und ob Rennkategorien (U10–U16) angezeigt werden.</p>
+  <p class="note">Kategorien gruppieren die Events, z.B. für die Statistik. Die Grundart bestimmt die Farbe und ob Rennkategorien (z.B. U11–U16) angezeigt werden.</p>
   <?php foreach ($cats as $c): ?>
     <form method="post" class="row nowrap"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
       <input type="text" name="name" value="<?= e($c['name']) ?>" aria-label="Name der Kategorie" class="grow" required>
