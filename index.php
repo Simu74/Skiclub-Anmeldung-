@@ -187,6 +187,14 @@ if (is_post()) {
         redirect($self . (($_POST['back'] ?? '') === 'eltern' ? '&view=eltern' : ''));
     }
 
+    // Angaben zur Familie (vom Admin festgelegte Felder)
+    if ($action === 'family_extra') {
+        $pdo->prepare('UPDATE families SET extra = ? WHERE id = ?')->execute([
+            json_encode(read_fields(form_fields('family'), (array)($_POST['extra'] ?? []), extra_values($family['extra'])), JSON_UNESCAPED_UNICODE), $family['id']]);
+        flash('Angaben gespeichert.');
+        redirect($self . '&view=kinder');
+    }
+
     // Eigene Angaben (Name, Handy, E-Mail, Info per E-Mail)
     if ($action === 'me') {
         $pdo->prepare('UPDATE parents SET name = ?, phone = ?, email = ?, notify = ? WHERE id = ?')->execute([
@@ -231,9 +239,11 @@ if (is_post()) {
     if ($action === 'kid') {
         $id = (int)($_POST['kid_id'] ?? 0);
         if (in_array($id, $kidIds, true)) {
-            $pdo->prepare('UPDATE kids SET emergency_phone = ?, health = ? WHERE id = ?')->execute([
+            $old = extra_values(array_column($kids, 'extra', 'id')[$id] ?? '{}');
+            $pdo->prepare('UPDATE kids SET emergency_phone = ?, health = ?, extra = ? WHERE id = ?')->execute([
                 trim(mb_substr((string)$_POST['emergency_phone'], 0, 40)),
                 trim(mb_substr((string)$_POST['health'], 0, 300)),
+                json_encode(read_fields(form_fields('kid'), (array)($_POST['extra'] ?? []), $old), JSON_UNESCAPED_UNICODE),
                 $id,
             ]);
             flash('Angaben gespeichert.');
@@ -337,6 +347,7 @@ if ($view === 'kinder'): ?>
       <input type="tel" id="em-<?= (int)$k['id'] ?>" name="emergency_phone" value="<?= e($k['emergency_phone']) ?>" placeholder="079 123 45 67">
       <label for="he-<?= (int)$k['id'] ?>">Allergien, Medikamente, Hinweise</label>
       <textarea id="he-<?= (int)$k['id'] ?>" name="health" rows="2" placeholder="z.B. Nussallergie"><?= e($k['health']) ?></textarea>
+      <?php render_fields(form_fields('kid'), extra_values($k['extra']), 'extra', 'kx' . (int)$k['id']); ?>
       <p class="note">Diese Angaben sehen nur die Leiter. Die Stufe setzt die Leitung.</p>
       <button class="btn ghost">Speichern</button>
     </form>
@@ -368,6 +379,13 @@ if ($view === 'kinder'): ?>
     </form>
   <?php endforeach ?>
   <?php if (!$kids): ?><div class="card"><p>Noch keine Kinder erfasst. Bitte bei der Leitung melden.</p></div><?php endif ?>
+  <?php if ($famFields = form_fields('family')): ?>
+    <form method="post" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="family_extra">
+      <h2>Angaben zur Familie</h2>
+      <?php render_fields($famFields, extra_values($family['extra']), 'extra', 'fx'); ?>
+      <button class="btn ghost">Speichern</button>
+    </form>
+  <?php endif ?>
   <p class="note">Ein Kind fehlt oder ist neu? Bitte der Leitung melden. Die Daten werden nur für das Training verwendet.</p>
 <?php
     layout_foot();

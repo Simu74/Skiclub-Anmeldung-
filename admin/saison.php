@@ -14,6 +14,7 @@ $nInjured = (int)$pdo->query('SELECT COUNT(*) FROM kids WHERE active = 1 AND inj
 $nLeaders = (int)$pdo->query("SELECT COUNT(*) FROM leaders WHERE role = 'leiter'")->fetchColumn();
 $nTpl = (int)$pdo->query('SELECT COUNT(*) FROM event_templates')->fetchColumn();
 $nRace = count(race_categories());
+$nFields = (int)$pdo->query('SELECT COUNT(*) FROM form_fields WHERE active = 1')->fetchColumn();
 $season = season_year();
 $label = ($season - 1) . '/' . substr((string)$season, 2);
 
@@ -26,7 +27,11 @@ layout_head('Saisonplanung', admin_nav(), 'saison.php');
   <p class="note">Familien erstellen, bearbeiten und löschen, Kinder erfassen und einstufen, persönliche Links senden.<?= $nInjured ? " Zurzeit $nInjured Kinder als verletzt gemeldet." : '' ?></p>
   <div class="row">
     <a class="btn small" href="families.php">Familien &amp; Kinder</a>
+    <a class="btn small" href="signups.php">Neue Familie: Link senden</a>
+  </div>
+  <div class="row">
     <a class="btn ghost small" href="skills.php">Stufen &amp; Farben</a>
+    <a class="btn ghost small" href="fields.php">Angaben (<?= $nFields ?> Felder)</a>
   </div>
   <div class="row">
     <a class="btn ghost small" href="import.php?art=familien">Import Excel</a>
@@ -36,7 +41,7 @@ layout_head('Saisonplanung', admin_nav(), 'saison.php');
 
 <section class="card stack">
   <div class="row between"><h2>2. Leiterplanung</h2><span class="pill"><?= $nLeaders ?> Leiter</span></div>
-  <p class="note">Leiterliste führen (erstellen, bearbeiten, löschen), Rollen und Passwörter. Leiterplan als Excel und Gesamtplan.</p>
+  <p class="note">Leiterliste führen (erstellen, bearbeiten, löschen), Rollen und Passwörter. Jeder Leiter hat einen persönlichen Kalender-Link, um seine Verfügbarkeit einzutragen (beim Team). Leiterplan als Excel und Gesamtplan.</p>
   <div class="row">
     <a class="btn small" href="leaders.php">Leiter &amp; Team</a>
     <a class="btn ghost small" href="plan.php">Leiterplan</a>

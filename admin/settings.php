@@ -77,6 +77,13 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
   <a class="btn" href="plan.php?druck=mein">Meine Einsätze</a>
   <a class="btn ghost" href="plan.php?druck=termine">Alle Termine (Übersicht)</a>
 </div>
+<div class="card stack">
+  <h3>Meine Verfügbarkeit</h3>
+  <p class="note">Im Kalender alle Tage markieren, an denen du leiten kannst. Den persönlichen Link kannst du auch ohne Login öffnen.</p>
+  <a class="btn" href="verfuegbar.php">Kalender öffnen</a>
+  <div class="row"><input type="text" id="callink" value="<?= e(leader_cal_link($me)) ?>" readonly class="linkfield" aria-label="Persönlicher Kalender-Link">
+    <button type="button" class="btn ghost small" data-copy="callink">Link kopieren</button></div>
+</div>
 <?php endif ?>
 
 <?php if ($isHead && !$isAdmin):

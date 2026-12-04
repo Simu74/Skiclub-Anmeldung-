@@ -189,6 +189,9 @@ $st = $pdo->prepare("SELECT a.*, l.name FROM leader_availability a JOIN leaders 
 $st->execute([$id]);
 $availability = $st->fetchAll();
 $avail = array_column($availability, null, 'leader_id');
+// Bei der Gruppeneinteilung nur Leiter zeigen, die verfügbar sind (Kalender oder Leiterplan); ?alle_leiter=1 zeigt alle
+$calAvail = available_leaders($ev['date']);
+$allLeaders = !empty($_GET['alle_leiter']);
 $files = event_files($id);
 $groups = event_groups($ev);
 $myGroups = array_keys(array_filter($groups, fn($g) => (int)$g['leader_id'] === (int)$me['id']));
@@ -353,6 +356,7 @@ layout_head($ev['title'], admin_nav(), 'index.php');
   <?php elseif (!$groups): ?>
   <div class="card"><p>Die Gruppen sind noch nicht eingeteilt.</p></div>
   <?php endif ?>
+  <?php if ($isHead && $groups): ?><p class="note"><?= $allLeaders ? 'Alle Leiter werden angezeigt. <a href="' . $self . '&amp;tab=gruppen">Nur verfügbare</a>' : 'Zur Auswahl stehen die Leiter, die eingetragen oder laut Kalender verfügbar sind. <a href="' . $self . '&amp;tab=gruppen&amp;alle_leiter=1">Alle Leiter zeigen</a>' ?></p><?php endif ?>
   <?php foreach ($groups as $g => $grp): $p = piste((int)round(group_avg_skill($grp))); ?>
   <article class="card group g-<?= $p ?>">
     <div class="row between"><h3>Gruppe <?= $g ?></h3><span class="pill"><?= count($grp['kids']) ?> Kinder</span></div>
@@ -360,7 +364,8 @@ layout_head($ev['title'], admin_nav(), 'index.php');
     <form method="post" class="row nowrap"><?= csrf_field() ?><input type="hidden" name="action" value="leader"><input type="hidden" name="tab" value="gruppen"><input type="hidden" name="group_no" value="<?= $g ?>">
       <label for="ld-<?= $g ?>" class="note">Leiter</label>
       <select id="ld-<?= $g ?>" name="leader_id" data-autosubmit><option value="0">– wählen –</option>
-        <?php foreach ($leaders as $l): $s = $avail[$l['id']]['status'] ?? ''; ?><option value="<?= (int)$l['id'] ?>" <?= (int)$grp['leader_id'] === (int)$l['id'] ? 'selected' : '' ?>><?= $s === 'yes' ? '✓ ' : ($s === 'no' ? '✗ ' : '') ?><?= e($l['name']) ?></option><?php endforeach ?></select>
+        <?php foreach ($leaders as $l): $s = $avail[$l['id']]['status'] ?? '';
+            if (!$allLeaders && $s !== 'yes' && !isset($calAvail[$l['id']]) && (int)$grp['leader_id'] !== (int)$l['id']) continue; ?><option value="<?= (int)$l['id'] ?>" <?= (int)$grp['leader_id'] === (int)$l['id'] ? 'selected' : '' ?>><?= $s === 'yes' ? '✓ ' : ($s === 'no' ? '✗ ' : '') ?><?= e($l['name']) ?></option><?php endforeach ?></select>
       <noscript><button class="btn ghost small">OK</button></noscript></form>
     <?php else: ?>
       <p class="note">Leiter: <b><?= e($leaderById[$grp['leader_id']]['name'] ?? 'noch offen') ?></b></p>

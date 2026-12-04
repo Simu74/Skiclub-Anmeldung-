@@ -110,6 +110,22 @@ layout_head('Team', admin_nav(), settings_home()[0]);
 </div>
 <?php endforeach ?>
 
+<?php if ($byRole['leiter']):
+    $cnt = array_column($pdo->query("SELECT leader_id, COUNT(*) AS n FROM leader_dates WHERE date >= date('now', 'localtime') GROUP BY leader_id")->fetchAll(), 'n', 'leader_id'); ?>
+<div class="card stack">
+  <h3>Verfügbarkeits-Kalender</h3>
+  <p class="note">Jeder Leiter markiert in seinem Kalender die Tage, an denen er leiten kann (ohne Login, persönlicher Link). Bei der Planung stehen dann zuerst die verfügbaren Leiter zur Auswahl.</p>
+  <?php foreach ($byRole['leiter'] as $l): $link = leader_cal_link($l);
+      $msg = "Hallo {$l['name']}! Bitte trag in deinem Kalender ein, an welchen Tagen du in dieser Saison leiten kannst. Du kannst es jederzeit ergänzen:\n$link"; ?>
+    <p class="row between"><span><b><?= e($l['name']) ?></b> <span class="note">· <?= (int)($cnt[$l['id']] ?? 0) ?> Tage verfügbar</span></span>
+      <span class="row tight">
+        <?php if ($l['phone'] !== ''): ?><a class="linkbtn" target="_blank" rel="noopener" href="<?= e(wa_link($msg, $l['phone'])) ?>">per WhatsApp</a><?php endif ?>
+        <a class="linkbtn" href="mailto:?subject=<?= rawurlencode('Verfügbarkeit JO') ?>&amp;body=<?= rawurlencode($msg) ?>">per E-Mail</a>
+      </span></p>
+  <?php endforeach ?>
+</div>
+<?php endif ?>
+
 <div class="card">
   <h3>Was darf welche Rolle?</h3>
   <p><b>Leiter:</b> trägt sich in «Meine Planung» ein, leitet Gruppen, erfasst Präsenz und Rückmeldungen zu Kindern. Nur Leiter erscheinen in der Leiterplanung und in den Gruppen.</p>

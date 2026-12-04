@@ -176,6 +176,9 @@ if ($events) {
     }
 }
 $leaders = $pdo->query("SELECT id, name, phone FROM leaders WHERE role = 'leiter' ORDER BY name")->fetchAll();
+$leaderName = array_column($leaders, 'name', 'id');
+// Verfügbarkeits-Kalender der Leiter
+$availBy = available_by_date(array_unique(array_column($events, 'date')));
 
 // Wer ist zur selben Zeit schon bei einem anderen Event eingetragen? event_id => leader_id => anderes Event
 $busy = [];
@@ -232,6 +235,10 @@ layout_head($heading, admin_nav(), 'plan.php');
 </div>
 
 <?php else: ?>
+<div class="card stack">
+  <p><b>Verfügbarkeit für die Saison:</b> Markiere im Kalender alle Tage, an denen du leiten kannst.</p>
+  <a class="btn ghost small" href="verfuegbar.php">Mein Kalender</a>
+</div>
 <div class="card">
   <p>Trag dich für alle Trainings ein, an denen du leiten kannst. Bis zum Anmeldeschluss des Events kannst du es ändern. Die Hauptleiter planen damit die Gruppen.</p>
   <p class="note">Du bist für <b><?= $mineCount ?></b> <?= $mineCount === 1 ? 'Event' : 'Events' ?> eingetragen.</p>
@@ -266,6 +273,9 @@ foreach ($secEvents as $ev):
     <?php if ($need === null): ?> · Bedarf offen<?php elseif ($state === 'short'): ?> · <b class="warnline"><?= $need - count($yes) ?> fehlen</b><?php endif ?>
     <?php if ($ev['n_in']): ?> · <?= (int)$ev['n_in'] ?> Kinder<?php endif ?>
   </p>
+  <?php if ($isHead): $freeNames = array_values(array_intersect_key($leaderName, array_diff_key($availBy[$ev['date']] ?? [], $yes))); ?>
+    <p class="note"><?= $freeNames ? 'Verfügbar laut Kalender: <b>' . e(implode(', ', $freeNames)) . '</b>' : 'Laut Kalender ist sonst niemand verfügbar.' ?></p>
+  <?php endif ?>
   <?php if ($leads && $closed): ?>
     <p class="note"><?= $my === 'yes' ? '<b>✓ Du leitest.</b> ' : ($my === 'no' ? '✗ Du kannst nicht. ' : '') ?>Anmeldeschluss vorbei, Änderungen bitte einem Hauptleiter melden.</p>
   <?php elseif ($leads): ?>
@@ -283,11 +293,17 @@ foreach ($secEvents as $ev):
           <button class="linkbtn" name="status" value="clear">streichen</button></form>
       <?php endforeach ?>
       <?php foreach ($no as $r): ?><p class="note">✗ <?= e($r['name']) ?> kann nicht<?= $r['note'] !== '' ? ' · ' . e($r['note']) : '' ?></p><?php endforeach ?>
-      <?php $others = array_filter($leaders, fn($l) => !isset($yes[$l['id']])); if ($others): ?>
+      <?php
+      // Zuerst nur Leiter, die im Kalender für diesen Tag verfügbar sind; die anderen auf Wunsch
+      $others = array_filter($leaders, fn($l) => !isset($yes[$l['id']]));
+      $avail = $availBy[$ev['date']] ?? [];
+      foreach (['avail' => array_filter($others, fn($l) => isset($avail[$l['id']])), 'rest' => array_filter($others, fn($l) => !isset($avail[$l['id']]))] as $grp => $list):
+          if (!$list) continue;
+          if ($grp === 'rest'): ?><details><summary class="note">Andere Leiter (nicht als verfügbar gemeldet)</summary><?php endif ?>
       <form method="post" class="row nowrap"><?= csrf_field() ?><input type="hidden" name="action" value="set"><input type="hidden" name="event_id" value="<?= (int)$ev['id'] ?>"><input type="hidden" name="status" value="yes">
-        <select name="leader_id" class="grow" aria-label="Leiter eintragen"><?php foreach ($others as $l): $b = $busy[$ev['id']][$l['id']] ?? null; ?><option value="<?= (int)$l['id'] ?>" <?= $b ? 'disabled' : '' ?>><?= e($l['name']) ?><?= $b ? ' (leitet ' . e($b['title']) . ')' : (isset($no[$l['id']]) ? ' (kann nicht)' : '') ?></option><?php endforeach ?></select>
+        <select name="leader_id" class="grow" aria-label="<?= $grp === 'avail' ? 'Verfügbaren Leiter eintragen' : 'Anderen Leiter eintragen' ?>"><?php foreach ($list as $l): $b = $busy[$ev['id']][$l['id']] ?? null; ?><option value="<?= (int)$l['id'] ?>" <?= $b ? 'disabled' : '' ?>><?= e($l['name']) ?><?= $b ? ' (leitet ' . e($b['title']) . ')' : (isset($no[$l['id']]) ? ' (kann nicht)' : '') ?></option><?php endforeach ?></select>
         <button class="btn ghost small">Eintragen</button></form>
-      <?php endif ?>
+      <?php if ($grp === 'rest'): ?></details><?php endif; endforeach ?>
       <form method="post" class="row nowrap"><?= csrf_field() ?><input type="hidden" name="action" value="needed"><input type="hidden" name="event_id" value="<?= (int)$ev['id'] ?>">
         <label for="nd<?= (int)$ev['id'] ?>" class="grow">Leiter benötigt</label>
         <input type="number" id="nd<?= (int)$ev['id'] ?>" name="needed" min="0" max="20" value="<?= $ev['leaders_needed'] !== null ? (int)$ev['leaders_needed'] : '' ?>" placeholder="auto" class="num">

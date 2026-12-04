@@ -277,3 +277,34 @@ function cron_key(): string
     }
     return $k;
 }
+
+/** Persönlicher Kalender-Link eines Leiters (wird beim ersten Mal erzeugt). */
+function leader_cal_link(array $leader): string
+{
+    $t = (string)($leader['cal_token'] ?? '');
+    if (!preg_match('/^[a-f0-9]{32}$/', $t)) {
+        $t = bin2hex(random_bytes(16));
+        db()->prepare('UPDATE leaders SET cal_token = ? WHERE id = ?')->execute([$t, $leader['id']]);
+    }
+    return base_url() . '/verfuegbar.php?t=' . $t;
+}
+
+/** Leiter, die am Datum im Kalender als verfügbar eingetragen sind: [leader_id => true] */
+function available_leaders(string $date): array
+{
+    $st = db()->prepare('SELECT leader_id FROM leader_dates WHERE date = ?');
+    $st->execute([$date]);
+    return array_fill_keys(array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)), true);
+}
+
+/** Verfügbarkeiten für mehrere Daten: [date => [leader_id => true]] */
+function available_by_date(array $dates): array
+{
+    $out = [];
+    if (!$dates) return $out;
+    $in = implode(',', array_fill(0, count($dates), '?'));
+    $st = db()->prepare("SELECT leader_id, date FROM leader_dates WHERE date IN ($in)");
+    $st->execute(array_values($dates));
+    foreach ($st as $r) $out[$r['date']][(int)$r['leader_id']] = true;
+    return $out;
+}

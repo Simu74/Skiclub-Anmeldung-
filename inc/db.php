@@ -305,6 +305,55 @@ function migrate_v2(PDO $pdo): void
         COMMIT;
         SQL);
     }
+    if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'form_fields'")->fetchColumn()) {
+        // Frei definierbare Angaben (z.B. AHV-Nummer, Krankenkasse), pro Familie oder pro Kind.
+        // Werte als JSON in families.extra / kids.extra: {"<feld-id>": "<wert>"}
+        $pdo->exec(<<<SQL
+        BEGIN;
+        CREATE TABLE form_fields (
+            id INTEGER PRIMARY KEY,
+            scope TEXT NOT NULL CHECK (scope IN ('family','kid')),
+            label TEXT NOT NULL,
+            type TEXT NOT NULL DEFAULT 'text',
+            options TEXT NOT NULL DEFAULT '',
+            help TEXT NOT NULL DEFAULT '',
+            required INTEGER NOT NULL DEFAULT 0,
+            active INTEGER NOT NULL DEFAULT 1,
+            sort INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT INTO form_fields (scope, label, type, help, sort) VALUES
+            ('kid', 'AHV-Nummer', 'text', '756.xxxx.xxxx.xx, für die Meldung an J+S', 1),
+            ('kid', 'Krankenkasse und Versicherten-Nr.', 'text', '', 2);
+        ALTER TABLE families ADD COLUMN extra TEXT NOT NULL DEFAULT '{}';
+        ALTER TABLE kids ADD COLUMN extra TEXT NOT NULL DEFAULT '{}';
+        ALTER TABLE families ADD COLUMN signup_at TEXT;
+        -- Erfassungslinks für neue Familien
+        CREATE TABLE signups (
+            id INTEGER PRIMARY KEY,
+            token TEXT NOT NULL UNIQUE,
+            label TEXT NOT NULL DEFAULT '',
+            multi INTEGER NOT NULL DEFAULT 0,
+            uses INTEGER NOT NULL DEFAULT 0,
+            closed INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+        );
+        ALTER TABLE families ADD COLUMN signup_id INTEGER REFERENCES signups(id) ON DELETE SET NULL;
+        COMMIT;
+        SQL);
+    }
+    if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'leader_dates'")->fetchColumn()) {
+        // Verfügbarkeits-Kalender der Leiter: an diesen Tagen verfügbar. Eigener Link pro Leiter (cal_token).
+        $pdo->exec(<<<SQL
+        BEGIN;
+        CREATE TABLE leader_dates (
+            leader_id INTEGER NOT NULL REFERENCES leaders(id) ON DELETE CASCADE,
+            date TEXT NOT NULL,
+            PRIMARY KEY (leader_id, date)
+        );
+        ALTER TABLE leaders ADD COLUMN cal_token TEXT;
+        COMMIT;
+        SQL);
+    }
     // Vorlagen aus «Treffpunkte und Zeiten» einmalig anlegen (gelöschte kommen nicht wieder)
     $seeded = $pdo->query("SELECT value FROM settings WHERE key = 'seed_treffpunkte'")->fetchColumn();
     if (!$seeded) {
