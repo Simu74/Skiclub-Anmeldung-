@@ -272,6 +272,23 @@ function migrate_v2(PDO $pdo): void
         COMMIT;
         SQL);
     }
+    if (!has_column($pdo, 'events', 'published_at')) {
+        // Ablauf: freigegeben (Hinweis an Eltern/Leiter), Erinnerung gesendet, Präsenzliste gesendet, abgeschlossen
+        $pdo->exec(<<<SQL
+        BEGIN;
+        ALTER TABLE events ADD COLUMN published_at TEXT;
+        ALTER TABLE events ADD COLUMN reminder_sent_at TEXT;
+        ALTER TABLE events ADD COLUMN report_sent_at TEXT;
+        ALTER TABLE events ADD COLUMN closed_at TEXT;
+        UPDATE events SET published_at = datetime('now', 'localtime') WHERE status <> 'draft';
+        UPDATE events SET closed_at = datetime('now', 'localtime'), report_sent_at = datetime('now', 'localtime') WHERE date < date('now', 'localtime');
+        ALTER TABLE parents ADD COLUMN seen_at TEXT;
+        ALTER TABLE leaders ADD COLUMN seen_at TEXT;
+        UPDATE parents SET seen_at = datetime('now', 'localtime');
+        UPDATE leaders SET seen_at = datetime('now', 'localtime');
+        COMMIT;
+        SQL);
+    }
     if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'race_categories'")->fetchColumn()) {
         // Alter = Startjahr der Saison minus Jahrgang (Saison 26/27: 2026 - Jahrgang), wie in der Swiss-Ski-Tabelle
         $pdo->exec(<<<SQL

@@ -446,6 +446,7 @@ if ($events) {
     }
 }
 ?>
+  <?php new_events_popup(new_events_since_last_visit('parents', (int)$parent['id']), ''); ?>
   <div><p class="eyebrow"><?= e($config['site_name']) ?></p><h1>Hallo <?= trim($me['name']) !== '' ? e($me['name']) : 'Familie ' . e($family['name']) ?></h1>
     <?php if (!$multi): ?><p class="note">Kümmert sich ein anderer Elternteil manchmal um die Anmeldung? Unter <a href="<?= e($self) ?>&amp;view=eltern">Eltern</a> einen eigenen Link für ihn erstellen.</p><?php endif ?></div>
 

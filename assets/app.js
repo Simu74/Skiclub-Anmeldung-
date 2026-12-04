@@ -24,6 +24,11 @@
     upd();
   });
 
+  // Hinweis-Fenster «Neues Event» als echtes Popup (mit abgedunkeltem Hintergrund)
+  document.querySelectorAll('dialog.popup[open]').forEach(function (d) {
+    if (typeof d.showModal === 'function') { d.close(); d.showModal(); }
+  });
+
   // Kopieren
   document.querySelectorAll('[data-copy]').forEach(function (b) {
     b.addEventListener('click', function () {

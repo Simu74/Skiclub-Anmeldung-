@@ -58,6 +58,16 @@ Die aktuelle Version steht für alle Rollen unten auf jeder Seite (z.B. «Versio
 - Rennkategorien nach Swiss-Ski-Tabelle (U11 bis U21), vom Admin änderbar. Alter = Startjahr der Saison minus Jahrgang.
 - Klub-Logo als Symbol auf dem Home-Bildschirm (iPhone/Android). Der Admin kann unter «Einstellungen» ein anderes Logo hochladen.
 
+**Etappe 2 (2.0.0-beta.2): Ablauf Hauptleiter**
+- Freigeben: Eltern und Leiter sehen beim nächsten Öffnen ein Hinweis-Fenster «Neues Event». Die WhatsApp-Einladung ist vorbereitet (Versand per Knopf, keine automatische WhatsApp).
+- Unter «Events» eine Liste «Zu erledigen»: Erinnerung fällig, Präsenz fehlt, Event abschliessen.
+- Erinnerung: einstellbar wie viele Stunden vor Anmeldeschluss, automatisch per E-Mail an Familien ohne Antwort (abschaltbar), für die anderen WhatsApp-Knöpfe.
+- Abschluss (neuer Reiter beim Event): Präsenzliste mit anwesenden, kranken und verletzten Kindern und den Leitern, Prüfung ob alle Gruppen die Präsenz gemeldet haben (WhatsApp-Erinnerung an den Leiter), Versand per E-Mail automatisch X Stunden nach Trainingsende an einstellbare Adressen, «Event abschliessen».
+- Neue WhatsApp-Vorlagen «Änderung Ort/Zeit» und «An Leiter».
+
+### Geplante Aufgabe (Cron) bei alwaysdata
+Damit Erinnerungen und Präsenzlisten pünktlich verschickt werden: als Admin unter **Einstellungen › Geplante Aufgabe** die Adresse kopieren (enthält einen geheimen Schlüssel). Bei alwaysdata unter **Erweitert › Geplante Aufgaben › Hinzufügen** den Typ «URL aufrufen» wählen, die Adresse einfügen und «alle 15 Minuten» einstellen. Ohne geplante Aufgabe prüft die App beim Öffnen einer Seite (höchstens alle 10 Minuten).
+
 ## Installation auf dem Webhosting
 
 Voraussetzung: PHP 8.1 oder neuer mit SQLite (bei Hostpoint, cyon, Infomaniak usw. Standard). Eine MySQL-Datenbank ist nicht nötig.

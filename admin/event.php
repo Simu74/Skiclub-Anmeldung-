@@ -7,18 +7,6 @@ $isHead = has_role($me, 'hauptleiter');
 $pdo = db();
 $id = (int)($_GET['id'] ?? 0);
 
-/** Familien mit aktiven Kindern, die für das Event noch nicht geantwortet haben. */
-function silent_families(int $eventId): array
-{
-    // Abmeldungen wegen Verletzung zählen nicht als Antwort; Familien, deren Kinder alle verletzt sind, sind nicht «ohne Antwort».
-    $st = db()->prepare("SELECT * FROM families f WHERE NOT EXISTS (SELECT 1 FROM registrations r JOIN kids k ON k.id = r.kid_id
-        WHERE r.event_id = :e AND k.family_id = f.id AND r.reason <> 'Verletzt')
-        AND EXISTS (SELECT 1 FROM kids k WHERE k.family_id = f.id AND k.active = 1
-            AND NOT EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = :e AND r.kid_id = k.id AND r.reason = 'Verletzt')) ORDER BY name");
-    $st->execute(['e' => $eventId]);
-    return $st->fetchAll();
-}
-
 function get_event(int $id): array
 {
     $st = db()->prepare('SELECT * FROM events WHERE id = ?');
@@ -35,12 +23,12 @@ $self = 'event.php?id=' . $id;
 
 // Reiter in der Reihenfolge, wie sie gebraucht werden
 $tabs = $isHead
-    ? ['anmeldungen' => 'Anmeldungen', 'gruppen' => 'Gruppen', 'whatsapp' => 'WhatsApp', 'praesenz' => 'Präsenz', 'rueckmeldung' => 'Rückmeldungen']
+    ? ['anmeldungen' => 'Anmeldungen', 'gruppen' => 'Gruppen', 'whatsapp' => 'WhatsApp', 'praesenz' => 'Präsenz', 'abschluss' => 'Abschluss', 'rueckmeldung' => 'Rückmeldungen']
     : ['praesenz' => 'Präsenz', 'rueckmeldung' => 'Rückmeldungen', 'gruppen' => 'Gruppen'];
 $tab = isset($tabs[$_GET['tab'] ?? '']) ? $_GET['tab'] : array_key_first($tabs);
 
 // Aktionen und wer sie ausführen darf
-$headOnly = ['remind_mail', 'status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done', 'delete'];
+$headOnly = ['remind_mail', 'status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done', 'delete', 'send_report', 'close', 'reopen'];
 
 if (is_post()) {
     csrf_check();
@@ -53,29 +41,31 @@ if (is_post()) {
     switch ($a) {
         case 'remind_mail':
             // E-Mail-Erinnerung an Familien ohne Antwort: an den zuständigen Elternteil, sonst an alle mit E-Mail
-            $sent = 0;
-            $noMail = 0;
-            foreach (silent_families($id) as $f) {
-                $to = [];
-                $duty = duty_parent((int)$f['id'], $ev['date']);
-                foreach (family_parents((int)$f['id']) as $p) {
-                    if ($p['email'] !== '' && (!$duty || (int)$p['id'] === $duty)) $to[] = $p;
-                }
-                if (!$to) { $noMail++; continue; }
-                foreach ($to as $p) {
-                    $body = 'Hallo ' . parent_name($p, $f['name']) . "\n\nDenkt ihr an die Anmeldung für «{$ev['title']}» am " . fmt_date($ev['date'])
-                        . '? Anmeldeschluss: ' . fmt_deadline($ev['deadline']) . "\n\n" . parent_link($p) . "\n\n" . $config['site_name'];
-                    if (send_mail($p['email'], 'Erinnerung: ' . $ev['title'] . ' ' . fmt_date($ev['date']), $body)) $sent++;
-                }
-            }
+            [$sent, $noMail] = send_reminder_mails($ev);
             flash("$sent Erinnerungen per E-Mail gesendet." . ($noMail ? " $noMail Familien ohne E-Mail: bitte per WhatsApp erinnern." : ''));
+            break;
+        case 'send_report':
+            if (!email_list(workflow_settings()['report_emails'])) {
+                flash('Zuerst unter «Einstellungen» die E-Mail-Adresse für die Präsenzliste eintragen.');
+                break;
+            }
+            $n = send_presence_report($ev);
+            flash($n ? "Präsenzliste an $n Empfänger gesendet." : 'Die E-Mail konnte nicht gesendet werden.');
+            break;
+        case 'close':
+            $pdo->prepare("UPDATE events SET closed_at = datetime('now', 'localtime') WHERE id = ?")->execute([$id]);
+            flash('Event abgeschlossen.');
+            break;
+        case 'reopen':
+            $pdo->prepare('UPDATE events SET closed_at = NULL WHERE id = ?')->execute([$id]);
+            flash('Abschluss aufgehoben.');
             break;
         case 'status':
             $s = $_POST['status'] ?? '';
             if (isset(EVENT_STATUS[$s])) {
                 $info = $s === 'cancelled' && $ev['info'] === '' ? 'Abgesagt.' : $ev['info'];
                 $pdo->prepare('UPDATE events SET status = ?, info = ? WHERE id = ?')->execute([$s, $info, $id]);
-                if ($s === 'open') apply_injuries(null, $id);
+                if ($s === 'open') publish_event($id);
                 flash(['open' => 'Freigegeben. Eltern und Leiter sehen das Event jetzt. Die Einladung für WhatsApp ist bereit.', 'cancelled' => 'Abgesagt. Die Vorlage «Absage» ist bereit.',
                     'draft' => 'Zurückgezogen. Eltern sehen das Event nicht mehr, Sie können es jetzt bearbeiten.'][$s]);
                 if ($s === 'draft') $back = 'event_edit.php?id=' . $id;
@@ -389,6 +379,58 @@ layout_head($ev['title'], admin_nav(), 'index.php');
   </article>
   <?php endforeach ?>
   <?php if ($groups && $isHead): ?><a class="btn" href="<?= $self ?>&tab=whatsapp&vorlage=gruppen">Gruppenliste per WhatsApp senden</a><?php endif ?>
+
+<?php elseif ($tab === 'abschluss'):
+    $rep = presence_report($ev);
+    $ws = workflow_settings();
+    $over = time() >= event_end_ts($ev);
+    $mailTo = email_list($ws['report_emails']); ?>
+  <div class="card stack">
+    <div class="row between"><h3>Abschluss</h3>
+      <?php if ($ev['closed_at']): ?><span class="pill open">abgeschlossen <?= date('d.m.', strtotime($ev['closed_at'])) ?></span>
+      <?php elseif ($rep['complete']): ?><span class="pill open">Präsenz komplett</span>
+      <?php else: ?><span class="pill draft"><?= $over ? 'Präsenz fehlt' : 'Training noch nicht vorbei' ?></span><?php endif ?></div>
+    <p class="note">
+      <?php if ($ev['report_sent_at']): ?>Präsenzliste gesendet am <?= date('d.m. H:i', strtotime($ev['report_sent_at'])) ?>.
+      <?php elseif ($mailTo): ?>Die Präsenzliste geht automatisch <?= $ws['report_hours'] ?> h nach Trainingsende (<?= date('d.m. H:i', event_end_ts($ev)) ?>) an <?= e(implode(', ', $mailTo)) ?>.
+      <?php else: ?>Für den automatischen Versand unter <a href="settings.php#abschluss">Einstellungen</a> eine E-Mail-Adresse eintragen.<?php endif ?></p>
+  </div>
+
+  <?php if ($rep['missing']): ?>
+  <div class="card stack">
+    <h3>Präsenz noch nicht gemeldet</h3>
+    <?php foreach ($rep['missing'] as $g => $l):
+        $msg = "Hallo " . ($l['name'] ?? '') . ", bitte noch die Präsenz für «{$ev['title']}» vom " . fmt_date($ev['date']) . ($g ? " (Gruppe $g)" : '') . " erfassen. Danke!\n" . base_url() . "/admin/event.php?id=$id&tab=praesenz"; ?>
+      <p class="row between"><span><?= $g ? "Gruppe $g" : 'Alle Kinder' ?> · <b><?= e($l['name'] ?? 'kein Leiter zugeteilt') ?></b></span>
+        <?php if ($l && $l['phone'] !== ''): ?><a class="linkbtn" target="_blank" rel="noopener" href="<?= e(wa_link($msg, $l['phone'])) ?>">per WhatsApp erinnern</a><?php endif ?></p>
+    <?php endforeach ?>
+    <p class="note">Sie können die Präsenz auch selber unter «Präsenz» erfassen.</p>
+  </div>
+  <?php endif ?>
+
+  <div class="card stack">
+    <h3>Anwesend: <?= count($rep['present']) ?></h3>
+    <?php foreach ($rep['present'] as $k): ?><p><?= e($k['first_name'] . ' ' . $k['family_name']) ?> <span class="note">· <?= (int)$k['birth_year'] ?><?= $k['group_no'] ? ' · Gruppe ' . (int)$k['group_no'] : '' ?></span></p><?php endforeach ?>
+    <?php if ($rep['absent']): ?><h3>Angemeldet, nicht da: <?= count($rep['absent']) ?></h3>
+      <?php foreach ($rep['absent'] as $k): ?><p><?= e($k['first_name'] . ' ' . $k['family_name']) ?></p><?php endforeach ?><?php endif ?>
+    <?php if ($rep['sick']): ?><h3>Krank oder verletzt: <?= count($rep['sick']) ?></h3>
+      <?php foreach ($rep['sick'] as $k): ?><p><?= e($k['first_name'] . ' ' . $k['family_name']) ?> <span class="note">· <?= e($k['reason']) ?></span></p><?php endforeach ?><?php endif ?>
+    <h3>Leiter: <?= count($rep['leaders']) ?></h3>
+    <?php foreach ($rep['leaders'] as $n): ?><p><?= e($n) ?></p><?php endforeach ?>
+    <?php if (!$rep['leaders']): ?><p class="note">Keine Leiter eingeteilt.</p><?php endif ?>
+  </div>
+
+  <div class="card stack">
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="tab" value="abschluss">
+      <button class="btn" name="action" value="send_report"><?= $ev['report_sent_at'] ? 'Präsenzliste nochmals senden' : 'Präsenzliste jetzt senden' ?></button></form>
+    <?php if (!$ev['closed_at']): ?>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="tab" value="abschluss">
+      <button class="btn ghost" name="action" value="close">Event abschliessen</button></form>
+    <p class="note">Abgeschlossene Events verschwinden aus den Aufgaben auf der Übersicht.</p>
+    <?php else: ?>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="tab" value="abschluss"><button class="linkbtn" name="action" value="reopen">Abschluss aufheben</button></form>
+    <?php endif ?>
+  </div>
 
 <?php elseif ($tab === 'rueckmeldung'):
     $st = $pdo->prepare('SELECT fb.*, k.first_name, f.name AS family_name, l.name AS leader_name FROM kid_feedback fb

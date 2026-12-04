@@ -1,0 +1,279 @@
+<?php
+// Version 2.0: Ablauf eines Events für den Hauptleiter.
+// Freigeben → Hinweis an Eltern und Leiter, Erinnerung an Familien ohne Antwort,
+// nach dem Training Präsenzliste (J+S) per E-Mail, Prüfung ob alle Gruppen die Präsenz gemeldet haben.
+// WhatsApp wird nicht automatisch versendet (Entscheid Simon): die App bereitet Texte vor, versendet wird per Knopf.
+
+declare(strict_types=1);
+
+/** Einstellungen für Erinnerung und Abschluss, mit Standardwerten. */
+function workflow_settings(): array
+{
+    return [
+        'reminder_hours' => max(1, (int)setting('reminder_hours', '24')),   // so viele Stunden vor Anmeldeschluss erinnern
+        'reminder_mail'  => setting('reminder_mail', '1') === '1',          // E-Mail-Erinnerung automatisch senden
+        'report_hours'   => max(0, (int)setting('report_hours', '2')),      // so viele Stunden nach Trainingsende Präsenzliste senden
+        'report_emails'  => setting('report_emails', ''),                    // Empfänger, durch Komma getrennt
+    ];
+}
+
+/** Gültige E-Mail-Adressen aus einer Liste «a@x.ch, b@y.ch». */
+function email_list(string $list): array
+{
+    $out = [];
+    foreach (preg_split('/[\s,;]+/', $list) as $m) {
+        if (($m = clean_email($m)) !== '') $out[] = $m;
+    }
+    return array_values(array_unique($out));
+}
+
+/** Familien mit aktiven Kindern, die für das Event noch nicht geantwortet haben (Verletzt zählt nicht als Antwort). */
+function silent_families(int $eventId): array
+{
+    $st = db()->prepare("SELECT * FROM families f WHERE NOT EXISTS (SELECT 1 FROM registrations r JOIN kids k ON k.id = r.kid_id
+        WHERE r.event_id = :e AND k.family_id = f.id AND r.reason <> 'Verletzt')
+        AND EXISTS (SELECT 1 FROM kids k WHERE k.family_id = f.id AND k.active = 1
+            AND NOT EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = :e AND r.kid_id = k.id AND r.reason = 'Verletzt')) ORDER BY name");
+    $st->execute(['e' => $eventId]);
+    return $st->fetchAll();
+}
+
+/** Zeitpunkt (Unix) des Trainingsendes: Endzeit aus «13:00–16:00», sonst Start + 3 h, sonst 18:00. */
+function event_end_ts(array $ev): int
+{
+    $day = strtotime($ev['date']);
+    $r = time_range((string)$ev['time_text']);
+    if ($r && $r[1] !== null) return $day + $r[1] * 60;
+    if ($r) return $day + ($r[0] + 180) * 60;
+    return $day + 18 * 3600;
+}
+
+/** Event als freigegeben markieren (für den Hinweis «Neu» bei Eltern und Leitern). */
+function publish_event(int $id): void
+{
+    db()->prepare("UPDATE events SET status = 'open', published_at = COALESCE(published_at, datetime('now', 'localtime')) WHERE id = ?")->execute([$id]);
+    apply_injuries(null, $id);
+}
+
+/**
+ * Neu freigegebene Events seit dem letzten Besuch (für das Hinweis-Fenster) und Besuch merken.
+ * $who = 'parents' oder 'leaders'. Leiter (Rolle «leiter») und Eltern sehen nur freigegebene, kommende Events.
+ */
+function new_events_since_last_visit(string $who, int $id): array
+{
+    $table = $who === 'parents' ? 'parents' : 'leaders';
+    $st = db()->prepare("SELECT seen_at FROM $table WHERE id = ?");
+    $st->execute([$id]);
+    $seen = $st->fetchColumn();
+    $new = [];
+    if ($seen) {
+        $q = db()->prepare("SELECT * FROM events WHERE status = 'open' AND published_at > ? AND date >= date('now', 'localtime') ORDER BY date");
+        $q->execute([$seen]);
+        $new = $q->fetchAll();
+    }
+    db()->prepare("UPDATE $table SET seen_at = datetime('now', 'localtime') WHERE id = ?")->execute([$id]);
+    return $new;
+}
+
+/**
+ * Präsenz eines Events: wer war da, wer war krank/verletzt, welche Leiter haben geleitet,
+ * und welche Gruppen haben die Präsenz noch nicht gemeldet.
+ */
+function presence_report(array $ev): array
+{
+    $pdo = db();
+    $id = (int)$ev['id'];
+    $groups = event_groups($ev);
+    $leaders = array_column($pdo->query('SELECT id, name, phone FROM leaders')->fetchAll(), null, 'id');
+
+    $present = [];
+    $absent = [];        // angemeldet, aber nicht da
+    $missing = [];       // Gruppen ohne Präsenzmeldung: [group_no => leader|null]
+    $led = [];
+    $list = $groups ?: [0 => ['leader_id' => null, 'kids' => registered_kids($id)]];
+    foreach ($list as $g => $grp) {
+        $reported = false;
+        foreach ($grp['kids'] as $k) {
+            if ($k['attended'] !== null) $reported = true;
+        }
+        $leader = $leaders[$grp['leader_id']] ?? null;
+        if ($leader) $led[$leader['id']]['groups'][] = $g;
+        if ($leader) $led[$leader['id']]['name'] = $leader['name'];
+        if (!$reported && $grp['kids']) {
+            $missing[$g] = $leader;
+            continue;
+        }
+        foreach ($grp['kids'] as $k) {
+            $row = $k + ['group_no' => $g];
+            if ((int)$k['attended'] === 1) $present[] = $row; else $absent[] = $row;
+        }
+    }
+    if (!$groups) {
+        // Ohne Gruppen: die Leiter aus dem Leiterplan
+        $st = $pdo->prepare("SELECT l.id, l.name FROM leader_availability a JOIN leaders l ON l.id = a.leader_id WHERE a.event_id = ? AND a.status = 'yes' AND l.role = 'leiter' ORDER BY l.name");
+        $st->execute([$id]);
+        foreach ($st as $l) $led[$l['id']] = ['name' => $l['name'], 'groups' => []];
+    }
+    $st = $pdo->prepare("SELECT k.first_name, k.birth_year, f.name AS family_name, r.reason, k.injured_note FROM registrations r
+        JOIN kids k ON k.id = r.kid_id JOIN families f ON f.id = k.family_id
+        WHERE r.event_id = ? AND r.status = 'out' AND r.reason IN ('Krank', 'Verletzt') ORDER BY r.reason, f.name, k.first_name");
+    $st->execute([$id]);
+    $sick = $st->fetchAll();
+    $sortName = fn($a, $b) => [$a['family_name'], $a['first_name']] <=> [$b['family_name'], $b['first_name']];
+    usort($present, $sortName);
+    usort($absent, $sortName);
+    $leaderNames = array_map(fn($x) => $x['name'] . (array_filter($x['groups']) ? ' (Gruppe ' . implode(', ', array_filter($x['groups'])) . ')' : ''), array_values($led));
+    return ['present' => $present, 'absent' => $absent, 'sick' => $sick, 'leaders' => $leaderNames,
+        'missing' => $missing, 'groups' => count($list), 'complete' => !$missing && ($present || $absent)];
+}
+
+/** Präsenzliste als Text (E-Mail). */
+function presence_report_text(array $ev, array $rep): string
+{
+    global $config;
+    $l = [];
+    $l[] = 'Präsenzliste ' . $ev['title'] . ', ' . fmt_date($ev['date']) . ' ' . date('Y', strtotime($ev['date'])) . ($ev['time_text'] !== '' ? ', ' . $ev['time_text'] : '');
+    if ($ev['place'] !== '') $l[] = 'Ort: ' . $ev['place'];
+    $l[] = '';
+    if ($rep['missing']) {
+        $l[] = 'ACHTUNG: Präsenz noch nicht gemeldet von ' . implode(', ', array_map(
+            fn($g, $ld) => ($g ? "Gruppe $g" : 'allen Kindern') . ($ld ? ' (' . $ld['name'] . ')' : ''), array_keys($rep['missing']), $rep['missing'])) . '.';
+        $l[] = '';
+    }
+    $l[] = 'Anwesend (' . count($rep['present']) . '):';
+    foreach ($rep['present'] as $k) $l[] = '- ' . $k['first_name'] . ' ' . $k['family_name'] . ', ' . $k['birth_year'];
+    if ($rep['absent']) {
+        $l[] = '';
+        $l[] = 'Angemeldet, aber nicht da (' . count($rep['absent']) . '):';
+        foreach ($rep['absent'] as $k) $l[] = '- ' . $k['first_name'] . ' ' . $k['family_name'];
+    }
+    if ($rep['sick']) {
+        $l[] = '';
+        $l[] = 'Krank oder verletzt (' . count($rep['sick']) . '):';
+        foreach ($rep['sick'] as $k) $l[] = '- ' . $k['first_name'] . ' ' . $k['family_name'] . ': ' . $k['reason'] . ($k['reason'] === 'Verletzt' && $k['injured_note'] !== '' ? ' (' . $k['injured_note'] . ')' : '');
+    }
+    $l[] = '';
+    $l[] = 'Leiter (' . count($rep['leaders']) . '):';
+    foreach ($rep['leaders'] as $n) $l[] = '- ' . $n;
+    $l[] = '';
+    $l[] = 'Event in der App: ' . base_url() . '/admin/event.php?id=' . (int)$ev['id'] . '&tab=abschluss';
+    $l[] = $config['site_name'] . ' · Version ' . APP_VERSION;
+    return implode("\n", $l);
+}
+
+/** Präsenzliste an die eingestellten Empfänger senden. Gibt die Anzahl erfolgreicher E-Mails zurück. */
+function send_presence_report(array $ev): int
+{
+    $to = email_list(workflow_settings()['report_emails']);
+    $rep = presence_report($ev);
+    $n = 0;
+    foreach ($to as $m) {
+        if (send_mail($m, 'Präsenzliste ' . $ev['title'] . ' ' . fmt_date($ev['date']) . ($rep['missing'] ? ' (unvollständig)' : ''), presence_report_text($ev, $rep))) $n++;
+    }
+    db()->prepare("UPDATE events SET report_sent_at = datetime('now', 'localtime') WHERE id = ?")->execute([(int)$ev['id']]);
+    return $n;
+}
+
+/** E-Mail-Erinnerung an Familien ohne Antwort (zuständiger Elternteil, sonst alle mit E-Mail). [gesendet, ohne E-Mail] */
+function send_reminder_mails(array $ev): array
+{
+    global $config;
+    $sent = 0;
+    $noMail = 0;
+    foreach (silent_families((int)$ev['id']) as $f) {
+        $to = [];
+        $duty = duty_parent((int)$f['id'], $ev['date']);
+        foreach (family_parents((int)$f['id']) as $p) {
+            if ($p['email'] !== '' && (!$duty || (int)$p['id'] === $duty)) $to[] = $p;
+        }
+        if (!$to) { $noMail++; continue; }
+        foreach ($to as $p) {
+            $body = 'Hallo ' . parent_name($p, $f['name']) . "\n\nDenkt ihr an die Anmeldung für «{$ev['title']}» am " . fmt_date($ev['date'])
+                . '? Anmeldeschluss: ' . fmt_deadline($ev['deadline']) . "\n\n" . parent_link($p) . "\n\n" . $config['site_name'];
+            if (send_mail($p['email'], 'Erinnerung: ' . $ev['title'] . ' ' . fmt_date($ev['date']), $body)) $sent++;
+        }
+    }
+    db()->prepare("UPDATE events SET reminder_sent_at = datetime('now', 'localtime') WHERE id = ?")->execute([(int)$ev['id']]);
+    return [$sent, $noMail];
+}
+
+/** Ist die Erinnerung für dieses Event fällig (Zeitfenster vor Anmeldeschluss)? */
+function reminder_due(array $ev, ?int $now = null): bool
+{
+    $now ??= time();
+    $dl = strtotime($ev['deadline']);
+    return $ev['status'] === 'open' && $now < $dl && $now >= $dl - workflow_settings()['reminder_hours'] * 3600;
+}
+
+/** Ist die Präsenzliste fällig? */
+function report_due(array $ev, ?int $now = null): bool
+{
+    return $ev['status'] === 'open' && ($now ?? time()) >= event_end_ts($ev) + workflow_settings()['report_hours'] * 3600;
+}
+
+/**
+ * Zeitgesteuerte Aufgaben: E-Mail-Erinnerungen und Präsenzlisten.
+ * Läuft über cron.php (geplante Aufgabe bei alwaysdata) und zur Sicherheit auch beim Öffnen der App (höchstens alle 10 Minuten).
+ * @return string[] Protokoll
+ */
+function run_due_tasks(bool $force = false): array
+{
+    $log = [];
+    if (!$force && time() - (int)setting('tasks_last_run', '0') < 600) {
+        return $log;
+    }
+    set_setting('tasks_last_run', (string)time());
+    $ws = workflow_settings();
+    $pdo = db();
+    if ($ws['reminder_mail']) {
+        foreach ($pdo->query("SELECT * FROM events WHERE status = 'open' AND reminder_sent_at IS NULL AND deadline > datetime('now', 'localtime')")->fetchAll() as $ev) {
+            if (!reminder_due($ev)) continue;
+            [$sent, $noMail] = send_reminder_mails($ev);
+            $log[] = "Erinnerung {$ev['title']} {$ev['date']}: $sent E-Mails, $noMail Familien ohne E-Mail";
+        }
+    }
+    if ($ws['report_emails'] !== '') {
+        foreach ($pdo->query("SELECT * FROM events WHERE status = 'open' AND report_sent_at IS NULL AND date <= date('now', 'localtime') AND date >= date('now', 'localtime', '-14 days')")->fetchAll() as $ev) {
+            if (!report_due($ev)) continue;
+            $n = send_presence_report($ev);
+            $log[] = "Präsenzliste {$ev['title']} {$ev['date']}: an $n Empfänger";
+        }
+    }
+    return $log;
+}
+
+/**
+ * Aufgaben für den Hauptleiter auf der Event-Übersicht: Erinnerung fällig, Präsenz fehlt, Event abschliessen.
+ * @return array<array{event:array, kind:string, text:string, href:string}>
+ */
+function head_todos(): array
+{
+    $todos = [];
+    $pdo = db();
+    foreach ($pdo->query("SELECT * FROM events WHERE status = 'open' AND closed_at IS NULL AND date >= date('now', 'localtime', '-14 days') ORDER BY date")->fetchAll() as $ev) {
+        $id = (int)$ev['id'];
+        if (reminder_due($ev) && ($n = count(silent_families($id)))) {
+            $todos[] = ['event' => $ev, 'kind' => 'reminder', 'text' => "$n Familien ohne Antwort: jetzt erinnern", 'href' => "event.php?id=$id&tab=anmeldungen"];
+        }
+        if (time() >= event_end_ts($ev)) {
+            $rep = presence_report($ev);
+            if ($rep['missing']) {
+                $todos[] = ['event' => $ev, 'kind' => 'presence', 'text' => 'Präsenz fehlt von ' . count($rep['missing']) . ' ' . (count($rep['missing']) === 1 ? 'Gruppe' : 'Gruppen') . ': Leiter erinnern', 'href' => "event.php?id=$id&tab=abschluss"];
+            } else {
+                $todos[] = ['event' => $ev, 'kind' => 'close', 'text' => 'Präsenz komplett: Liste prüfen und Event abschliessen', 'href' => "event.php?id=$id&tab=abschluss"];
+            }
+        }
+    }
+    return $todos;
+}
+
+/** Geheimer Schlüssel für cron.php (wird beim ersten Mal erzeugt). */
+function cron_key(): string
+{
+    $k = setting('cron_key');
+    if ($k === '') {
+        $k = bin2hex(random_bytes(12));
+        set_setting('cron_key', $k);
+    }
+    return $k;
+}

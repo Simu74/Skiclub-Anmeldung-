@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Release-Version, wird für alle Rollen unten auf jeder Seite angezeigt (Support). */
-const APP_VERSION = '2.0.0-beta.1';
+const APP_VERSION = '2.0.0-beta.2';
 
 const EVENT_TYPES = ['off' => 'Off Snow', 'on' => 'On Snow', 'race' => 'Rennen'];
 const EVENT_STATUS = ['draft' => 'Entwurf', 'open' => 'Freigegeben', 'cancelled' => 'Abgesagt'];
@@ -616,6 +616,22 @@ function layout_head(string $title, array $nav = [], string $active = '', ?array
         }
         echo '</div></nav>';
     }
+}
+
+/** Hinweis-Fenster «Neu freigegeben» (Eltern und Leiter), erscheint einmal nach der Freigabe. $href = zusätzlicher Knopf (leer = keiner). */
+function new_events_popup(array $events, string $href): void
+{
+    if (!$events) return;
+    ?>
+<dialog class="popup" open aria-labelledby="newtitle">
+  <h2 id="newtitle"><?= count($events) === 1 ? 'Neues Event' : count($events) . ' neue Events' ?></h2>
+  <?php foreach ($events as $ev): ?>
+    <p><b><?= e($ev['title']) ?></b><br><span class="note"><?= fmt_date($ev['date']) ?><?= $ev['time_text'] !== '' ? ', ' . e($ev['time_text']) : '' ?><?= $ev['place'] !== '' ? ' · ' . e($ev['place']) : '' ?></span>
+      <br><span class="note">Anmelden bis <?= fmt_deadline($ev['deadline']) ?></span></p>
+  <?php endforeach ?>
+  <form method="dialog" class="row"><button class="btn">OK</button><?php if ($href !== ''): ?><a class="btn ghost" href="<?= e($href) ?>">Eintragen</a><?php endif ?></form>
+</dialog>
+<?php
 }
 
 /** Version für CSS/JS-Dateien: ändert sich bei jedem Upload, damit Handys nicht die alte Datei aus dem Cache nehmen. */

@@ -51,6 +51,20 @@ function whatsapp_templates(array $ev, array $kidsIn, array $groups, array $driv
         $t['gruppen'] = ['label' => 'Gruppenliste', 'text' => implode("\n\n", $parts)];
     }
 
+    $t['aenderung'] = ['label' => 'Änderung Ort/Zeit', 'text' =>
+        "⚠️ *Änderung {$ev['title']}, " . fmt_date($ev['date']) . "*\n" .
+        ($ev['info'] !== '' ? "{$ev['info']}\n" : '') .
+        ($ev['time_text'] !== '' ? "🕐 {$ev['time_text']}\n" : '') .
+        ($ev['place'] !== '' ? "📍 {$ev['place']}\n" : '') .
+        ($ev['meeting'] !== '' ? "🤝 Treffpunkt: {$ev['meeting']}\n" : '') .
+        ($ev['pickup'] !== '' ? "🏁 Ende: {$ev['pickup']}\n" : '') .
+        "\nAlle Infos in der App:\n$link"];
+
+    $t['leiter'] = ['label' => 'An Leiter', 'text' =>
+        "👋 Hallo Leiter! *{$ev['title']}* am $when" . ($ev['place'] !== '' ? ", {$ev['place']}" : '') . ".\n" .
+        "Bis jetzt " . count($kidsIn) . " Kinder angemeldet" . ($groups ? ', ' . count($groups) . ' Gruppen' : '') . ".\n" .
+        "Bitte in «Meine Planung» eintragen, ob ihr leiten könnt:\n" . base_url() . "/admin/plan.php"];
+
     $t['indoor'] = ['label' => 'Indoor statt draussen', 'text' =>
         "🌧️ *Planänderung " . fmt_date($ev['date']) . "*\nWegen des Wetters findet das Training *in der Halle* statt" . ($ev['time_text'] !== '' ? " ({$ev['time_text']})" : '') . ".\nBitte Turnschuhe und Trinkflasche mitnehmen."];
 

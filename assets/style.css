@@ -223,3 +223,9 @@ dd form.row.tight select { padding: 4px 8px; min-height: 0; width: auto; }
 .pill.injured, .chip.injured { background: var(--warn-soft); color: var(--warn); }
 .tplgroup { display: flex; flex-direction: column; gap: 6px; }
 @media print { .version { display: none; } }
+dialog.popup { border: none; border-radius: 18px; padding: 20px; max-width: 420px; width: calc(100% - 32px); background: var(--surface); color: var(--ink); box-shadow: 0 10px 40px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 10px; }
+dialog.popup:not([open]) { display: none; }
+dialog.popup::backdrop { background: rgba(10,20,30,.45); }
+.todo .todoitem { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; text-decoration: none; color: var(--ink); background: var(--warn-soft); }
+.todo .todoitem.close { background: var(--ok-soft); }
+.todo .todoitem > span:last-child { font-size: 22px; color: var(--muted); }
