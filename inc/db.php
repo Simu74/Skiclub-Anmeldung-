@@ -354,6 +354,39 @@ function migrate_v2(PDO $pdo): void
         COMMIT;
         SQL);
     }
+    if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'msg_templates'")->fetchColumn()) {
+        // Kommunikation: WhatsApp- und E-Mail-Vorlagen, Empfängergruppen, E-Mail der Leiter
+        $pdo->exec(<<<SQL
+        BEGIN;
+        CREATE TABLE msg_templates (
+            id INTEGER PRIMARY KEY,
+            channel TEXT NOT NULL CHECK (channel IN ('whatsapp','email')),
+            key TEXT NOT NULL DEFAULT '',
+            name TEXT NOT NULL,
+            subject TEXT NOT NULL DEFAULT '',
+            body TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1,
+            sort INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE msg_groups (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT '' CHECK (kind IN ('', 'leiter', 'team', 'eltern')),
+            wa_link TEXT NOT NULL DEFAULT '',
+            emails TEXT NOT NULL DEFAULT '',
+            sort INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT INTO msg_groups (name, kind, sort) VALUES ('Eltern', 'eltern', 1), ('Leiter', 'leiter', 2), ('Ganzes Team', 'team', 3);
+        COMMIT;
+        SQL);
+        if (!has_column($pdo, 'leaders', 'email')) {
+            $pdo->exec("ALTER TABLE leaders ADD COLUMN email TEXT NOT NULL DEFAULT ''");
+        }
+        $ins = $pdo->prepare('INSERT INTO msg_templates (channel, key, name, subject, body, sort) VALUES (?, ?, ?, ?, ?, ?)');
+        foreach (default_msg_templates() as $i => [$ch, $key, $name, $subj, $body]) {
+            $ins->execute([$ch, $key, $name, $subj, $body, $i + 1]);
+        }
+    }
     // Vorlagen aus «Treffpunkte und Zeiten» einmalig anlegen (gelöschte kommen nicht wieder)
     $seeded = $pdo->query("SELECT value FROM settings WHERE key = 'seed_treffpunkte'")->fetchColumn();
     if (!$seeded) {

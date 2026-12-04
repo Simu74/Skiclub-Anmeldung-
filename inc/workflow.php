@@ -164,11 +164,18 @@ function presence_report_text(array $ev, array $rep): string
 /** Präsenzliste an die eingestellten Empfänger senden. Gibt die Anzahl erfolgreicher E-Mails zurück. */
 function send_presence_report(array $ev): int
 {
+    global $config;
     $to = email_list(workflow_settings()['report_emails']);
     $rep = presence_report($ev);
+    // Vorlage «Präsenzliste» aus der Kommunikation (Betreff und Text änderbar)
+    $tpl = msg_template_by_key('praesenz') ?? ['subject' => 'Präsenzliste {titel} {datum}', 'body' => '{liste_praesenz}'];
+    $vars = ['titel' => $ev['title'], 'datum' => fmt_date($ev['date']), 'zeit' => $ev['time_text'], 'ort' => $ev['place'],
+        'liste_praesenz' => presence_report_text($ev, $rep), 'klub' => $config['site_name']];
+    $subject = fill_template($tpl['subject'], $vars) . ($rep['missing'] ? ' (unvollständig)' : '');
+    $body = fill_template($tpl['body'], $vars);
     $n = 0;
     foreach ($to as $m) {
-        if (send_mail($m, 'Präsenzliste ' . $ev['title'] . ' ' . fmt_date($ev['date']) . ($rep['missing'] ? ' (unvollständig)' : ''), presence_report_text($ev, $rep))) $n++;
+        if (send_mail($m, $subject, $body)) $n++;
     }
     db()->prepare("UPDATE events SET report_sent_at = datetime('now', 'localtime') WHERE id = ?")->execute([(int)$ev['id']]);
     return $n;

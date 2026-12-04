@@ -31,8 +31,8 @@ if (is_post()) {
         } elseif ($exists->fetchColumn()) {
             flash('Diesen Benutzernamen gibt es schon.');
         } else {
-            $pdo->prepare('INSERT INTO leaders (name, phone, username, pass_hash, is_admin, role) VALUES (?, ?, ?, ?, ?, ?)')->execute([
-                trim((string)$_POST['name']), trim((string)$_POST['phone']), $user, password_hash($pass, PASSWORD_DEFAULT), $role === 'admin' ? 1 : 0, $role,
+            $pdo->prepare('INSERT INTO leaders (name, phone, email, username, pass_hash, is_admin, role) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([
+                trim((string)$_POST['name']), trim((string)$_POST['phone']), clean_email((string)($_POST['email'] ?? '')), $user, password_hash($pass, PASSWORD_DEFAULT), $role === 'admin' ? 1 : 0, $role,
             ]);
             flash(ROLES[$role] . ' hinzugefügt.');
         }
@@ -48,8 +48,8 @@ if (is_post()) {
         } elseif ($lid === (int)$me['id'] && $role !== 'admin' && admin_count() <= 1) {
             flash('Es braucht mindestens einen Admin.');
         } else {
-            $pdo->prepare('UPDATE leaders SET name = ?, phone = ?, username = ?, role = ?, is_admin = ? WHERE id = ?')
-                ->execute([$name, trim((string)($_POST['phone'] ?? '')), $user, $role, $role === 'admin' ? 1 : 0, $lid]);
+            $pdo->prepare('UPDATE leaders SET name = ?, phone = ?, email = ?, username = ?, role = ?, is_admin = ? WHERE id = ?')
+                ->execute([$name, trim((string)($_POST['phone'] ?? '')), clean_email((string)($_POST['email'] ?? '')), $user, $role, $role === 'admin' ? 1 : 0, $lid]);
             flash('Gespeichert.');
         }
     } elseif ($isAdmin && $a === 'role') {
@@ -91,6 +91,7 @@ layout_head('Team', admin_nav(), settings_home()[0]);
       <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="edit"><input type="hidden" name="leader_id" value="<?= (int)$l['id'] ?>">
         <label for="en<?= (int)$l['id'] ?>">Name</label><input type="text" id="en<?= (int)$l['id'] ?>" name="name" value="<?= e($l['name']) ?>" required>
         <label for="ep<?= (int)$l['id'] ?>">Handy (für WhatsApp)</label><input type="tel" id="ep<?= (int)$l['id'] ?>" name="phone" value="<?= e($l['phone']) ?>">
+        <label for="em<?= (int)$l['id'] ?>">E-Mail</label><input type="email" id="em<?= (int)$l['id'] ?>" name="email" value="<?= e($l['email']) ?>">
         <label for="eu<?= (int)$l['id'] ?>">Benutzername</label><input type="text" id="eu<?= (int)$l['id'] ?>" name="username" value="<?= e($l['username']) ?>" required>
         <label for="er<?= (int)$l['id'] ?>">Rolle</label>
         <select id="er<?= (int)$l['id'] ?>" name="role"><?php foreach (ROLES as $rk2 => $rv): ?><option value="<?= $rk2 ?>" <?= $l['role'] === $rk2 ? 'selected' : '' ?>><?= $rv ?></option><?php endforeach ?></select>
@@ -139,6 +140,7 @@ layout_head('Team', admin_nav(), settings_home()[0]);
   <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="add">
     <label for="ln">Name</label><input type="text" id="ln" name="name" required>
     <label for="lp">Handy (für WhatsApp)</label><input type="tel" id="lp" name="phone">
+    <label for="lm">E-Mail</label><input type="email" id="lm" name="email">
     <label for="lr">Rolle</label>
     <select id="lr" name="role"><?php foreach (ROLES as $rk => $rv): ?><option value="<?= $rk ?>"><?= $rv ?></option><?php endforeach ?></select>
     <label for="lu">Benutzername</label><input type="text" id="lu" name="username" required>

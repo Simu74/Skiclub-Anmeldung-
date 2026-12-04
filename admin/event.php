@@ -23,12 +23,12 @@ $self = 'event.php?id=' . $id;
 
 // Reiter in der Reihenfolge, wie sie gebraucht werden
 $tabs = $isHead
-    ? ['anmeldungen' => 'Anmeldungen', 'gruppen' => 'Gruppen', 'whatsapp' => 'WhatsApp', 'praesenz' => 'Präsenz', 'abschluss' => 'Abschluss', 'rueckmeldung' => 'Rückmeldungen']
+    ? ['anmeldungen' => 'Anmeldungen', 'gruppen' => 'Gruppen', 'whatsapp' => 'Kommunikation', 'praesenz' => 'Präsenz', 'abschluss' => 'Abschluss', 'rueckmeldung' => 'Rückmeldungen']
     : ['praesenz' => 'Präsenz', 'rueckmeldung' => 'Rückmeldungen', 'gruppen' => 'Gruppen'];
 $tab = isset($tabs[$_GET['tab'] ?? '']) ? $_GET['tab'] : array_key_first($tabs);
 
 // Aktionen und wer sie ausführen darf
-$headOnly = ['remind_mail', 'status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done', 'delete', 'send_report', 'close', 'reopen'];
+$headOnly = ['send_email', 'remind_mail', 'status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done', 'delete', 'send_report', 'close', 'reopen'];
 
 if (is_post()) {
     csrf_check();
@@ -43,6 +43,22 @@ if (is_post()) {
             // E-Mail-Erinnerung an Familien ohne Antwort: an den zuständigen Elternteil, sonst an alle mit E-Mail
             [$sent, $noMail] = send_reminder_mails($ev);
             flash("$sent Erinnerungen per E-Mail gesendet." . ($noMail ? " $noMail Familien ohne E-Mail: bitte per WhatsApp erinnern." : ''));
+            break;
+        case 'send_email':
+            $to = email_list((string)($_POST['to'] ?? ''));
+            foreach (msg_groups() as $mg) {
+                if ((int)$mg['id'] === (int)($_POST['group_id'] ?? 0)) $to = array_merge($to, group_emails($mg));
+            }
+            $to = array_values(array_unique($to));
+            $subject = trim(mb_substr((string)($_POST['subject'] ?? ''), 0, 200));
+            $body = trim(mb_substr((string)($_POST['body'] ?? ''), 0, 20000));
+            if (!$to || $subject === '' || $body === '') {
+                flash('Bitte Empfänger, Betreff und Text angeben.');
+                break;
+            }
+            $n = 0;
+            foreach ($to as $m) if (send_mail($m, $subject, $body)) $n++;
+            flash($n === count($to) ? "E-Mail an $n Empfänger gesendet." : "Gesendet: $n von " . count($to) . '. Die anderen E-Mails konnten nicht gesendet werden.');
             break;
         case 'send_report':
             if (!email_list(workflow_settings()['report_emails'])) {
@@ -478,17 +494,26 @@ layout_head($ev['title'], admin_nav(), 'index.php');
   </div>
 
 <?php else:
-    require dirname(__DIR__) . '/inc/whatsapp.php';
     $tpls = whatsapp_templates($ev, $kidsIn, $groups, $drivers, $leaderById, count($silent));
-    $cur = isset($tpls[$_GET['vorlage'] ?? '']) ? $_GET['vorlage'] : 'einladung';
-    $text = $tpls[$cur]['text']; ?>
+    $cur = isset($tpls[$_GET['vorlage'] ?? '']) ? $_GET['vorlage'] : (isset($tpls['einladung']) ? 'einladung' : (string)array_key_first($tpls));
+    $text = $tpls[$cur]['text'] ?? '';
+    $msgGroups = msg_groups();
+    $mailTpls = msg_templates('email');
+    $mailCur = null;
+    foreach ($mailTpls as $mt) if ((string)$mt['id'] === (string)($_GET['mail'] ?? '')) $mailCur = $mt;
+    $mailVars = $mailCur ? event_vars($ev, $kidsIn, $groups, $drivers, $leaderById, count($silent)) : []; ?>
+  <p class="eyebrow">WhatsApp</p>
   <div class="seg"><?php foreach ($tpls as $k => $t): ?><a class="segbtn" href="<?= $self ?>&tab=whatsapp&vorlage=<?= $k ?>" <?= $cur === $k ? 'aria-current="page"' : '' ?>><?= e($t['label']) ?></a><?php endforeach ?></div>
   <div class="card stack">
     <label for="waTxt" class="note">Text (kann angepasst werden)</label>
     <textarea id="waTxt" rows="12" data-wa-source><?= e($text) ?></textarea>
     <a class="btn" id="waOpen" target="_blank" rel="noopener" href="<?= e(wa_link($text)) ?>">In WhatsApp öffnen</a>
     <button type="button" class="btn ghost" data-copy="waTxt">Text kopieren</button>
-    <p class="note">WhatsApp öffnet sich, dann die Gruppe oder Person wählen. In Gruppenlisten stehen nur Vorname und Initial, keine Gesundheitsangaben.</p>
+    <?php foreach (array_filter($msgGroups, fn($mg) => $mg['wa_link'] !== '') as $mg): ?>
+      <a class="btn ghost" href="<?= e($mg['wa_link']) ?>" target="_blank" rel="noopener" data-copy-open="waTxt">Text kopieren &amp; Gruppe «<?= e($mg['name']) ?>» öffnen</a>
+    <?php endforeach ?>
+    <p class="note">WhatsApp öffnet sich, dann die Gruppe oder Person wählen<?= array_filter($msgGroups, fn($mg) => $mg['wa_link'] !== '') ? ', oder direkt eine Gruppe öffnen und den kopierten Text einfügen' : '' ?>. In Gruppenlisten stehen nur Vorname und Initial, keine Gesundheitsangaben.
+      <?php if (has_role($me, 'admin')): ?><a href="comms.php">Vorlagen bearbeiten</a><?php endif ?></p>
   </div>
   <?php if ($cur === 'gruppen' && $groups): ?>
   <div class="card"><h3>Direkt an die Gruppenleiter</h3>
@@ -499,6 +524,24 @@ layout_head($ev['title'], admin_nav(), 'index.php');
     <p class="note">Leiter bekommen ihre Gruppe mit Notfallnummern und Gesundheitshinweisen. Leiter ohne Handynummer fehlen hier.</p>
   </div>
   <?php endif ?>
+
+  <p class="eyebrow" id="mail">E-Mail</p>
+  <div class="card stack">
+    <div class="seg"><?php foreach ($mailTpls as $mt): ?><a class="segbtn" href="<?= $self ?>&tab=whatsapp&vorlage=<?= e($cur) ?>&mail=<?= (int)$mt['id'] ?>#mail" <?= $mailCur && (int)$mailCur['id'] === (int)$mt['id'] ? 'aria-current="page"' : '' ?>><?= e($mt['name']) ?></a><?php endforeach ?></div>
+    <?php if ($mailCur): ?>
+    <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="send_email"><input type="hidden" name="tab" value="whatsapp">
+      <label for="mg">An</label>
+      <select id="mg" name="group_id"><option value="0">– nur Adressen unten –</option>
+        <?php foreach ($msgGroups as $mg): $n = count(group_emails($mg)); ?><option value="<?= (int)$mg['id'] ?>" <?= $n ? '' : 'disabled' ?>><?= e($mg['name']) ?> (<?= $n ?> E-Mail-Adressen)</option><?php endforeach ?></select>
+      <label for="mto">Weitere Adressen <span class="note">(z.B. Veranstalter, durch Komma getrennt)</span></label>
+      <input type="text" id="mto" name="to" inputmode="email" placeholder="rennen@skiclub-beispiel.ch">
+      <label for="msu">Betreff</label><input type="text" id="msu" name="subject" value="<?= e(fill_template($mailCur['subject'], $mailVars)) ?>" required>
+      <label for="mbo">Text</label><textarea id="mbo" name="body" rows="12" required><?= e(fill_template($mailCur['body'], $mailVars)) ?></textarea>
+      <button class="btn">E-Mail senden</button>
+      <p class="note">Jede Person bekommt eine eigene E-Mail, die Adressen der anderen sieht sie nicht.</p>
+    </form>
+    <?php else: ?><p class="note">Vorlage wählen, z.B. «Rennanmeldung» mit der Liste der angemeldeten Kinder an den Veranstalter.</p><?php endif ?>
+  </div>
 <?php endif ?>
 
 <?php if ($isHead): ?>

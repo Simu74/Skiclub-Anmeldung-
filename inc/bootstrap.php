@@ -25,6 +25,7 @@ require __DIR__ . '/helpers.php';
 require __DIR__ . '/groups.php';
 require __DIR__ . '/workflow.php';
 require __DIR__ . '/fields.php';
+require __DIR__ . '/whatsapp.php';
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_set_cookie_params([

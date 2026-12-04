@@ -95,7 +95,7 @@ details.danger summary { color: var(--muted); font-size: 14px; }
 .chip { font-size: 13px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
 .chip.yes { border-color: var(--ok); color: var(--ok); font-weight: 700; }
 
-textarea, select, input[type=text], input[type=tel], input[type=number], input[type=password], input[type=email], input[type=date], input[type=datetime-local] {
+textarea, select, input[type=text], input[type=tel], input[type=number], input[type=password], input[type=email], input[type=url], input[type=date], input[type=datetime-local] {
   width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--surface); min-width: 0;
 }
 .row select, .row input[type=text]:not(.grow) { width: auto; }

@@ -25,8 +25,8 @@ if (is_post()) {
             flash('Passwort geändert.');
         }
     } elseif ($a === 'phone') {
-        $pdo->prepare('UPDATE leaders SET phone = ? WHERE id = ?')->execute([trim(mb_substr((string)($_POST['phone'] ?? ''), 0, 40)), $me['id']]);
-        flash('Handynummer gespeichert.');
+        $pdo->prepare('UPDATE leaders SET phone = ?, email = ? WHERE id = ?')->execute([trim(mb_substr((string)($_POST['phone'] ?? ''), 0, 40)), clean_email((string)($_POST['email'] ?? '')), $me['id']]);
+        flash('Kontakt gespeichert.');
     } elseif ($isHead && $a === 'workflow') {
         $emails = email_list((string)($_POST['report_emails'] ?? ''));
         set_setting('report_emails', implode(', ', $emails));
@@ -133,9 +133,12 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
 <?php endif ?>
 
 <form method="post" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="phone">
-  <h3>Meine Handynummer</h3>
-  <label for="myphone" class="note">Damit WhatsApp-Nachrichten direkt an dich gesendet werden können</label>
-  <input type="tel" id="myphone" name="phone" value="<?= e($me['phone']) ?>"><button class="btn ghost small">Speichern</button>
+  <h3>Mein Kontakt</h3>
+  <label for="myphone">Handy <span class="note">(damit WhatsApp-Nachrichten direkt an dich gesendet werden können)</span></label>
+  <input type="tel" id="myphone" name="phone" value="<?= e($me['phone']) ?>">
+  <label for="mymail">E-Mail <span class="note">(für Infos ans Team)</span></label>
+  <input type="email" id="mymail" name="email" value="<?= e($me['email'] ?? '') ?>">
+  <button class="btn ghost small">Speichern</button>
 </form>
 
 <form method="post" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="password">

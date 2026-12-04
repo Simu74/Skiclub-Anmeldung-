@@ -14,6 +14,8 @@ $nInjured = (int)$pdo->query('SELECT COUNT(*) FROM kids WHERE active = 1 AND inj
 $nLeaders = (int)$pdo->query("SELECT COUNT(*) FROM leaders WHERE role = 'leiter'")->fetchColumn();
 $nTpl = (int)$pdo->query('SELECT COUNT(*) FROM event_templates')->fetchColumn();
 $nRace = count(race_categories());
+$nMsg = (int)$pdo->query('SELECT COUNT(*) FROM msg_templates')->fetchColumn();
+$nGroups = (int)$pdo->query('SELECT COUNT(*) FROM msg_groups')->fetchColumn();
 $nFields = (int)$pdo->query('SELECT COUNT(*) FROM form_fields WHERE active = 1')->fetchColumn();
 $season = season_year();
 $label = ($season - 1) . '/' . substr((string)$season, 2);
@@ -63,8 +65,12 @@ layout_head('Saisonplanung', admin_nav(), 'saison.php');
 </section>
 
 <section class="card stack">
-  <div class="row between"><h2>4. Kommunikation</h2><span class="pill">in Arbeit</span></div>
-  <p class="note">WhatsApp- und E-Mail-Vorlagen sowie Empfängergruppen (Leiter, Eltern, eigene Gruppen) folgen in einer nächsten Etappe von Version 2.0.
-    Bis dahin stehen die WhatsApp-Texte wie gewohnt beim Event unter «WhatsApp».</p>
+  <div class="row between"><h2>4. Kommunikation</h2><span class="pill"><?= $nMsg ?> Vorlagen · <?= $nGroups ?> Gruppen</span></div>
+  <p class="note">WhatsApp- und E-Mail-Vorlagen mit Platzhaltern (z.B. {titel}, {treffpunkt}) und Empfängergruppen (Eltern, Leiter, eigene Gruppen). Verwendet beim Event unter «Kommunikation».</p>
+  <div class="row">
+    <a class="btn small" href="comms.php">WhatsApp-Vorlagen</a>
+    <a class="btn ghost small" href="comms.php?kanal=email">E-Mail-Vorlagen</a>
+    <a class="btn ghost small" href="comms.php?kanal=gruppen">Gruppen</a>
+  </div>
 </section>
 <?php layout_foot();
