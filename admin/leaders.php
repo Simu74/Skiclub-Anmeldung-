@@ -131,7 +131,7 @@ layout_head('Team', admin_nav(), settings_home()[0]);
   <h3>Was darf welche Rolle?</h3>
   <p><b>Leiter:</b> trägt sich in «Meine Planung» ein, leitet Gruppen, erfasst Präsenz und Rückmeldungen zu Kindern. Nur Leiter erscheinen in der Leiterplanung und in den Gruppen.</p>
   <p><b>Hauptleiter:</b> plant: Events erstellen, freigeben, zurückziehen, absagen und löschen, Leiterplanung führen, Gruppen einteilen, Familien, Vorlagen, WhatsApp-Nachrichten. Leitet selber keine Gruppe.</p>
-  <p><b>Admin:</b> alles vom Hauptleiter, zusätzlich Saisonplanung (Familien, Leiter, Vorlagen, Kommunikation), Team und Rollen, Statistik, Logo.</p>
+  <p><b>Admin:</b> Saisonplanung (Familien, Leiter, Vorlagen, Kommunikation), Team und Rollen, Statistik, Logo. Erstellt und plant keine Events (keine Reiter «Events» und «Plan»).</p>
   <p class="note">Wer plant und selber leitet, braucht zwei Logins: eines als Hauptleiter und eines als Leiter.</p>
 </div>
 

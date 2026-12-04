@@ -46,7 +46,6 @@ layout_head('Saisonplanung', admin_nav(), 'saison.php');
   <p class="note">Leiterliste führen (erstellen, bearbeiten, löschen), Rollen und Passwörter. Jeder Leiter hat einen persönlichen Kalender-Link, um seine Verfügbarkeit einzutragen (beim Team). Leiterplan als Excel und Gesamtplan.</p>
   <div class="row">
     <a class="btn small" href="leaders.php">Leiter &amp; Team</a>
-    <a class="btn ghost small" href="plan.php">Leiterplan</a>
   </div>
   <div class="row">
     <a class="btn ghost small" href="plan.php?export=1">Export Excel</a>

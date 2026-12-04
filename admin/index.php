@@ -3,6 +3,10 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/inc/bootstrap.php';
 
 $me = require_leader();
+if (has_role($me, 'admin')) {
+    // Der Admin hat keinen Reiter «Events»: Start ist die Saisonplanung
+    redirect('saison.php');
+}
 $isHead = has_role($me, 'hauptleiter');
 $pdo = db();
 

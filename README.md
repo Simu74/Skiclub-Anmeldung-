@@ -50,7 +50,7 @@ Stufen: Blau 1–2, Rot 3–4, Schwarz 5. Rennkategorien (U11–U21) werden aus 
 Die aktuelle Version steht für alle Rollen unten auf jeder Seite (z.B. «Version 2.0.0-beta.1»). Bei Fragen an den Support bitte immer angeben.
 
 **Etappe 1 (2.0.0-beta.1)**
-- Reiter Hauptleiter: Events, Plan, Einstellungen. Die bisherige Saisonplanung ist neu ein eigenes Modul des Admins (Familien, Leiterplanung, Vorlagen & Kategorien, Kommunikation). Hauptleiter erreichen Familien, Vorlagen, Team und Excel unter «Einstellungen».
+- Reiter Hauptleiter: Events, Plan, Einstellungen. Admin: Saisonplanung, Einstellungen, Statistik (der Admin erstellt und plant keine Events). Die bisherige Saisonplanung ist neu ein eigenes Modul des Admins (Familien, Leiterplanung, Vorlagen & Kategorien, Kommunikation). Hauptleiter erreichen Familien, Vorlagen, Team und Excel unter «Einstellungen».
 - Neues Event aus Vorlage (nach Kategorie gruppiert) oder leer, «Speichern & freigeben», mehrere Events als Serie direkt unter Events. Hauptleiter können Events freigeben, zurückziehen & bearbeiten, absagen und löschen.
 - Vorlagen aus «Treffpunkte und Zeiten»: Elsigenalp, Metsch, Kiental, Faltschen, Tschentenalp, je Mittwoch und Samstag.
 - Treffpunkt und Trainingsende/Abholen als eigene Felder bei Event und Vorlage, für Eltern und in den WhatsApp-Texten sichtbar.

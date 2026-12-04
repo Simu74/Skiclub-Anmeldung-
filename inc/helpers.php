@@ -665,16 +665,13 @@ function admin_nav(): array
 {
     $me = current_leader();
     $head = has_role($me, 'hauptleiter');
-    $nav = ['index.php' => $head ? 'Events' : 'Einsätze', 'plan.php' => 'Plan'];
     if (has_role($me, 'admin')) {
-        // Saisonplanung ist ein eigenes Modul des Admins (Familien, Leiter, Vorlagen, Kommunikation)
-        $nav['saison.php'] = 'Saisonplanung';
+        // Der Admin erstellt und plant keine Events (Simon, 04.12.2026): nur Saisonplanung, Einstellungen, Statistik
+        return ['saison.php' => 'Saisonplanung', 'settings.php' => 'Einstellungen', 'stats.php' => 'Statistik'];
     }
+    $nav = ['index.php' => $head ? 'Events' : 'Einsätze', 'plan.php' => 'Plan'];
     // Alles, was es nicht direkt im Ablauf Erstellen → Planen → Abschliessen braucht
     $nav['settings.php'] = 'Einstellungen';
-    if (has_role($me, 'admin')) {
-        $nav['stats.php'] = 'Statistik';
-    }
     return $nav;
 }
 
