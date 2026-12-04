@@ -10,9 +10,12 @@ $id = (int)($_GET['id'] ?? 0);
 /** Familien mit aktiven Kindern, die für das Event noch nicht geantwortet haben. */
 function silent_families(int $eventId): array
 {
-    $st = db()->prepare('SELECT * FROM families f WHERE NOT EXISTS (SELECT 1 FROM registrations r JOIN kids k ON k.id = r.kid_id
-        WHERE r.event_id = ? AND k.family_id = f.id) AND EXISTS (SELECT 1 FROM kids k WHERE k.family_id = f.id AND k.active = 1) ORDER BY name');
-    $st->execute([$eventId]);
+    // Abmeldungen wegen Verletzung zählen nicht als Antwort; Familien, deren Kinder alle verletzt sind, sind nicht «ohne Antwort».
+    $st = db()->prepare("SELECT * FROM families f WHERE NOT EXISTS (SELECT 1 FROM registrations r JOIN kids k ON k.id = r.kid_id
+        WHERE r.event_id = :e AND k.family_id = f.id AND r.reason <> 'Verletzt')
+        AND EXISTS (SELECT 1 FROM kids k WHERE k.family_id = f.id AND k.active = 1
+            AND NOT EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = :e AND r.kid_id = k.id AND r.reason = 'Verletzt')) ORDER BY name");
+    $st->execute(['e' => $eventId]);
     return $st->fetchAll();
 }
 
@@ -26,6 +29,8 @@ $ev = get_event($id);
 if (!$isHead && $ev['status'] === 'draft') {
     redirect('index.php');
 }
+// Verletzte Kinder gelten automatisch als abgemeldet
+apply_injuries(null, $id);
 $self = 'event.php?id=' . $id;
 
 // Reiter in der Reihenfolge, wie sie gebraucht werden
@@ -35,13 +40,13 @@ $tabs = $isHead
 $tab = isset($tabs[$_GET['tab'] ?? '']) ? $_GET['tab'] : array_key_first($tabs);
 
 // Aktionen und wer sie ausführen darf
-$headOnly = ['remind_mail', 'status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done'];
+$headOnly = ['remind_mail', 'status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done', 'delete'];
 
 if (is_post()) {
     csrf_check();
     $a = $_POST['action'] ?? '';
     $back = $self . '&tab=' . (isset($tabs[$_POST['tab'] ?? '']) ? $_POST['tab'] : array_key_first($tabs));
-    if (in_array($a, $headOnly, true) && !$isHead || $a === 'delete' && !has_role($me, 'admin')) {
+    if (in_array($a, $headOnly, true) && !$isHead) {
         http_response_code(403);
         exit('Dafür fehlt die Berechtigung.');
     }
@@ -70,7 +75,10 @@ if (is_post()) {
             if (isset(EVENT_STATUS[$s])) {
                 $info = $s === 'cancelled' && $ev['info'] === '' ? 'Abgesagt.' : $ev['info'];
                 $pdo->prepare('UPDATE events SET status = ?, info = ? WHERE id = ?')->execute([$s, $info, $id]);
-                flash(['open' => 'Freigeschaltet. Eltern sehen das Event jetzt.', 'cancelled' => 'Abgesagt. Die Vorlage «Absage» ist bereit.', 'draft' => 'Zurück auf Entwurf.'][$s]);
+                if ($s === 'open') apply_injuries(null, $id);
+                flash(['open' => 'Freigegeben. Eltern und Leiter sehen das Event jetzt. Die Einladung für WhatsApp ist bereit.', 'cancelled' => 'Abgesagt. Die Vorlage «Absage» ist bereit.',
+                    'draft' => 'Zurückgezogen. Eltern sehen das Event nicht mehr, Sie können es jetzt bearbeiten.'][$s]);
+                if ($s === 'draft') $back = 'event_edit.php?id=' . $id;
                 if ($s === 'cancelled') $back = $self . '&tab=whatsapp&vorlage=absage';
                 if ($s === 'open') $back = $self . '&tab=whatsapp&vorlage=einladung';
             }
@@ -205,9 +213,9 @@ layout_head($ev['title'], admin_nav(), 'index.php');
 <div class="card">
   <div class="row between"><span class="pill <?= e($ev['status']) ?>"><?= EVENT_STATUS[$ev['status']] ?></span><a class="note" href="event_edit.php?id=<?= $id ?>">Bearbeiten</a></div>
   <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="action" value="status">
-    <?php if ($ev['status'] !== 'open'): ?><button class="btn small" name="status" value="open">Freischalten</button><?php endif ?>
+    <?php if ($ev['status'] !== 'open'): ?><button class="btn small" name="status" value="open">Freigeben</button><?php endif ?>
     <?php if ($ev['status'] === 'open'): ?><button class="btn small red" name="status" value="cancelled">Absagen</button><?php endif ?>
-    <?php if ($ev['status'] !== 'draft'): ?><button class="btn ghost small" name="status" value="draft">Zurück auf Entwurf</button><?php endif ?>
+    <?php if ($ev['status'] !== 'draft'): ?><button class="btn ghost small" name="status" value="draft">Zurückziehen &amp; bearbeiten</button><?php endif ?>
   </form>
   <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="info">
     <label for="info" class="note">Kurzinfo für Eltern (oben auf der Eltern-Seite)</label>
@@ -216,11 +224,13 @@ layout_head($ev['title'], admin_nav(), 'index.php');
 </div>
 <?php endif ?>
 
-<?php if ($ev['place'] !== '' || $ev['material'] !== '' || $ev['details'] !== '' || $files): ?>
+<?php if ($ev['place'] !== '' || $ev['meeting'] !== '' || $ev['material'] !== '' || $ev['details'] !== '' || $files): ?>
 <details class="card" <?= $isHead ? '' : 'open' ?>><summary><b>Infos &amp; Anhänge</b></summary>
   <div class="stack">
     <dl class="meta">
       <?php if ($ev['place'] !== ''): ?><dt>Ort</dt><dd><?= e($ev['place']) ?></dd><?php endif ?>
+      <?php if ($ev['meeting'] !== ''): ?><dt>Treffpunkt</dt><dd><?= e($ev['meeting']) ?></dd><?php endif ?>
+      <?php if ($ev['pickup'] !== ''): ?><dt>Ende</dt><dd><?= e($ev['pickup']) ?></dd><?php endif ?>
       <?php if ($ev['material'] !== ''): ?><dt>Mitnehmen</dt><dd><?= e($ev['material']) ?></dd><?php endif ?>
     </dl>
     <?php if ($ev['details'] !== ''): ?><?= format_text($ev['details']) ?><?php endif ?>
@@ -234,7 +244,7 @@ layout_head($ev['title'], admin_nav(), 'index.php');
         <label for="file" class="sr">Anhang</label>
         <input type="file" id="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" required class="grow">
         <button class="btn ghost small">Hochladen</button></form>
-      <p class="note">Z.B. Ausschreibung als PDF. Max. 10 MB. Eltern sehen Anhänge, sobald das Event freigeschaltet ist.</p>
+      <p class="note">Z.B. Ausschreibung als PDF. Max. 10 MB. Eltern sehen Anhänge, sobald das Event freigegeben ist.</p>
     <?php endif ?>
   </div>
 </details>
@@ -259,7 +269,7 @@ layout_head($ev['title'], admin_nav(), 'index.php');
     <h3>Angemeldet: <?= count($kidsIn) ?> Kinder</h3>
     <?php foreach ($kidsIn as $k): ?>
       <div class="gkid"><span class="piste p-<?= piste((int)$k['skill']) ?>"></span>
-        <span class="nm"><b><?= e($k['first_name']) ?> <?= e($k['family_name']) ?></b> <span class="note"><?= (int)$k['birth_year'] ?><?= $ev['type'] === 'race' ? ' · ' . race_category((int)$k['birth_year']) : '' ?></span>
+        <span class="nm"><b><?= e($k['first_name']) ?> <?= e($k['family_name']) ?></b> <span class="note"><?= (int)$k['birth_year'] ?><?= $ev['type'] === 'race' ? ' · ' . e(race_category((int)$k['birth_year'])) : '' ?></span>
           <?php if ($k['health'] !== ''): ?><br><span class="health">⚕︎ <?= e($k['health']) ?></span><?php endif ?>
           <?php if ($k['emergency_phone'] !== ''): ?><br><span class="note">Notfall: <?= e($k['emergency_phone']) ?></span><?php endif ?></span>
         <?php if ($isHead): ?>
@@ -270,7 +280,7 @@ layout_head($ev['title'], admin_nav(), 'index.php');
     <?php endforeach ?>
     <?php
     if ($isHead):
-        $allKids = $pdo->prepare("SELECT k.id, k.first_name, k.skill, f.name FROM kids k JOIN families f ON f.id = k.family_id WHERE k.active = 1
+        $allKids = $pdo->prepare("SELECT k.id, k.first_name, k.skill, k.injured, k.injured_until, f.name FROM kids k JOIN families f ON f.id = k.family_id WHERE k.active = 1
             AND k.id NOT IN (SELECT kid_id FROM registrations WHERE event_id = ? AND status = 'in') ORDER BY k.first_name");
         $allKids->execute([$id]);
         $others = $allKids->fetchAll();
@@ -282,7 +292,7 @@ layout_head($ev['title'], admin_nav(), 'index.php');
       <div class="kidpick">
       <?php foreach ($others as $o): ?>
         <label class="kid addkid" data-search="<?= e(mb_strtolower($o['first_name'] . ' ' . $o['name'])) ?>"><input type="checkbox" name="kid_ids[]" value="<?= (int)$o['id'] ?>">
-          <span class="piste p-<?= piste((int)$o['skill']) ?>"></span><span class="nm"><?= e($o['first_name'] . ' ' . $o['name']) ?></span></label>
+          <span class="piste p-<?= piste((int)$o['skill']) ?>"></span><span class="nm"><?= e($o['first_name'] . ' ' . $o['name']) ?><?php if (kid_injured($o, $ev['date'])): ?> <span class="pill injured"><?= e(injured_label($o)) ?></span><?php endif ?></span></label>
       <?php endforeach ?>
       </div>
       <button class="btn" data-count-label="Anmelden" data-count-name="kid_ids[]" data-count-empty="Kinder antippen">Anmelden</button></form>
@@ -444,7 +454,7 @@ layout_head($ev['title'], admin_nav(), 'index.php');
   <?php endif ?>
 <?php endif ?>
 
-<?php if (has_role($me, 'admin')): ?>
+<?php if ($isHead): ?>
 <details class="card danger"><summary>Event löschen</summary>
   <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="delete">
     <label class="row nowrap"><input type="checkbox" name="confirm" value="1"> Ja, Event mit allen Anmeldungen und Anhängen löschen</label>

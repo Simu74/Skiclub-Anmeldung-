@@ -9,7 +9,7 @@ require dirname(__DIR__) . '/inc/xlsx.php';
 require_leader('hauptleiter');
 $pdo = db();
 $art = ($_GET['art'] ?? '') === 'plan' ? 'plan' : 'familien';
-$back = $art === 'plan' ? 'saison.php' : 'families.php';
+$back = $art === 'plan' ? settings_home()[0] : 'families.php';
 
 /** Stufe aus dem Namen («Rot 3»), der Nummer («3») oder dem Anfang des Namens («rot») lesen. null = leer/ungültig. */
 function parse_skill(string $v): ?int
@@ -257,7 +257,7 @@ if (is_post()) {
     }
 }
 
-layout_head('Import', admin_nav(), 'saison.php');
+layout_head('Import', admin_nav(), settings_home()[0]);
 ?>
 <div><p class="eyebrow"><a href="<?= $back ?>"><?= $art === 'plan' ? 'Saisonplanung' : 'Familien' ?></a> · Import</p>
   <h1><?= $art === 'plan' ? 'Leiterplan importieren' : 'Familien & Kinder importieren' ?></h1></div>

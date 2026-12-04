@@ -1,6 +1,6 @@
 <?php
 // Liefert Anhänge von Events aus. Zugriff für eingeloggte Leiter oder Eltern mit gültigem Link,
-// für Familien nur bei freigeschalteten oder abgesagten Events.
+// für Familien nur bei freigegebenen oder abgesagten Events.
 
 declare(strict_types=1);
 require __DIR__ . '/inc/bootstrap.php';

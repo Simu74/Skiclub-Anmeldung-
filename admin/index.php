@@ -28,7 +28,13 @@ $sql = 'SELECT e.*,
 $st = $pdo->prepare($sql);
 $st->execute(['me' => $me['id']]);
 $events = $st->fetchAll();
-$templates = $isHead ? $pdo->query('SELECT id, name FROM event_templates ORDER BY sort, name')->fetchAll() : [];
+$templates = $isHead ? $pdo->query('SELECT id, name, category_id FROM event_templates ORDER BY sort, name')->fetchAll() : [];
+// Vorlagen nach Kategorie gruppiert (Reihenfolge der Kategorien)
+$tplByCat = [];
+foreach ($templates as $t) $tplByCat[(int)$t['category_id']][] = $t;
+$tplGroups = [];
+foreach (categories() as $cid => $c) if (isset($tplByCat[$cid])) $tplGroups[$c['name']] = $tplByCat[$cid];
+foreach ($tplByCat as $cid => $list) if (!isset(categories()[$cid])) $tplGroups['Ohne Kategorie'] = $list;
 
 // Hauptleiter: nur die aktuelle Woche (Montag bis Sonntag). Ist sie leer, die Woche des nächsten Events.
 $weekLabel = '';
@@ -51,14 +57,18 @@ layout_head($isHead ? 'Events' : 'Einsätze', admin_nav(), 'index.php');
 <div><p class="eyebrow"><?= e($config['site_name']) ?></p><h1><?= $isHead ? 'Events' : 'Meine Einsätze' ?></h1></div>
 
 <?php if ($isHead): ?>
-<div class="card">
-  <h3>Neues Event aus Vorlage</h3>
-  <div class="seg">
-    <?php foreach ($templates as $t): ?><a class="segbtn" href="event_edit.php?vorlage=<?= (int)$t['id'] ?>"><?= e($t['name']) ?></a><?php endforeach ?>
-    <a class="segbtn" href="event_edit.php">Leer</a>
+<details class="card" <?= $events ? '' : 'open' ?>>
+  <summary class="row between"><h3>+ Neues Event</h3><span class="note">aus Vorlage oder leer</span></summary>
+  <div class="stack">
+    <?php foreach ($tplGroups as $cname => $list): ?>
+    <div class="tplgroup"><p class="eyebrow"><?= e($cname) ?></p>
+      <div class="seg"><?php foreach ($list as $t): ?><a class="segbtn" href="event_edit.php?vorlage=<?= (int)$t['id'] ?>"><?= e($t['name']) ?></a><?php endforeach ?></div></div>
+    <?php endforeach ?>
+    <div class="tplgroup"><p class="eyebrow">Ohne Vorgaben</p><div class="seg"><a class="segbtn" href="event_edit.php">Leer</a></div></div>
+    <a class="btn ghost small" href="series.php">Mehrere Events auf einmal (Serie)</a>
+    <p class="note">Neue Events sind zuerst ein Entwurf. Eltern und Leiter sehen sie erst nach dem Freigeben.</p>
   </div>
-  <p class="note">Neue Events sind zuerst ein Entwurf. Eltern sehen sie erst nach dem Freischalten. <a href="templates.php">Vorlagen bearbeiten</a></p>
-</div>
+</details>
 <?php if ($openFeedback): ?><p class="note"><a href="families.php"><?= $openFeedback ?> offene Rückmeldungen der Leiter</a> zu Kindern</p><?php endif ?>
 <?php if ($weekLabel): ?><h2 class="month"><?= e($weekLabel) ?></h2><?php endif ?>
 <?php else: ?>
@@ -81,7 +91,7 @@ layout_head($isHead ? 'Events' : 'Einsätze', admin_nav(), 'index.php');
 </article>
 <?php endforeach ?>
 <?php if (!$events): ?><div class="card"><p><?= $isHead
-    ? 'Keine kommenden Events. Erstelle oben eines aus einer Vorlage oder unter <a href="saison.php">Saisonplanung</a> eine Serie.'
+    ? 'Keine kommenden Events. Erstelle oben eines aus einer Vorlage oder mehrere Termine als <a href="series.php">Serie</a>.'
     : ($showPast ? 'Keine Einsätze gefunden.' : 'Im Moment bist du für keine kommenden Events eingetragen. Trag dich in <a href="plan.php">Meine Planung</a> ein.') ?></p></div><?php endif ?>
 
 <?php if ($more): ?><a class="btn ghost" href="?alle=kommend">Alle kommenden Events zeigen (<?= $more ?> weitere)</a><?php endif ?>

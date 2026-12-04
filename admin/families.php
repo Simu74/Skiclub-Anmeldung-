@@ -107,6 +107,10 @@ if (is_post()) {
             ]);
             flash('Gespeichert.');
             break;
+        case 'injury':
+            set_injured((int)$_POST['kid_id'], ($_POST['injured'] ?? '') === '1', (string)($_POST['until'] ?? ''), (string)($_POST['injured_note'] ?? ''));
+            flash(($_POST['injured'] ?? '') === '1' ? 'Als verletzt gemeldet: gilt bei allen Events als abgemeldet.' : 'Wieder gesund gemeldet.');
+            break;
         case 'skill':
             $pdo->prepare('UPDATE kids SET skill = ? WHERE id = ?')->execute([skill_clamp((int)$_POST['skill']), (int)$_POST['kid_id']]);
             flash('Stufe gespeichert.');
@@ -171,9 +175,9 @@ foreach ($pdo->query("SELECT fb.kid_id, fb.kind, fb.skill, fb.text, fb.created_a
     if (count($recentByKid[$fb['kid_id']] ?? []) < 3) $recentByKid[$fb['kid_id']][] = $fb;
 }
 
-layout_head('Familien', admin_nav(), 'saison.php');
+layout_head('Familien', admin_nav(), settings_home()[0]);
 ?>
-<div><p class="eyebrow"><a href="saison.php">← Saisonplanung</a></p><h1>Familien &amp; Kinder</h1>
+<div><p class="eyebrow"><a href="<?= settings_home()[0] ?>">← <?= settings_home()[1] ?></a></p><h1>Familien &amp; Kinder</h1>
   <p class="note"><?= count($families) ?> Familien, <?= $nKids ?> aktive Kinder. Jeder Elternteil bekommt einen persönlichen Link, kein Passwort. Mehrere Elternteile einer Familie sehen dieselben Kinder.</p></div>
 
 <?php if ($openFeedback): ?>
@@ -222,13 +226,27 @@ layout_head('Familien', admin_nav(), 'saison.php');
     <form method="post" class="gkid<?= $k['active'] ? '' : ' inactive' ?>"><?= csrf_field() ?><input type="hidden" name="action" value="skill">
       <input type="hidden" name="kid_id" value="<?= (int)$k['id'] ?>"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
       <span class="piste p-<?= piste((int)$k['skill']) ?>"></span>
-      <span class="nm"><b><?= e($k['first_name']) ?></b> <span class="note"><?= (int)$k['birth_year'] ?> · <?= race_category((int)$k['birth_year']) ?><?= $k['active'] ? '' : ' · inaktiv' ?></span>
+      <span class="nm"><b><?= e($k['first_name']) ?></b> <span class="note"><?= (int)$k['birth_year'] ?> · <?= e(race_category((int)$k['birth_year'])) ?><?= $k['active'] ? '' : ' · inaktiv' ?></span>
         <?php if ($k['health'] !== ''): ?><br><span class="health">⚕︎ <?= e($k['health']) ?></span><?php endif ?>
         <?php foreach ($recentByKid[$k['id']] ?? [] as $fb): ?><br><span class="note"><?= date('d.m.', strtotime($fb['created_at'])) ?> <?= FEEDBACK_KINDS[$fb['kind']] ?>: <?= $fb['skill'] ? e(skill_name($fb['skill'])) . ' ' : '' ?><?= e($fb['text']) ?></span><?php endforeach ?></span>
       <select name="skill" data-autosubmit aria-label="Stufe <?= e($k['first_name']) ?>">
         <?php foreach (skills() as $sv => $sl): ?><option value="<?= $sv ?>" <?= (int)$k['skill'] === $sv ? 'selected' : '' ?>><?= e($sl) ?></option><?php endforeach ?></select>
       <noscript><button class="btn ghost small">OK</button></noscript>
     </form>
+    <?php if ($k['active']): ?>
+    <form method="post" class="row tight injury"><?= csrf_field() ?><input type="hidden" name="action" value="injury">
+      <input type="hidden" name="kid_id" value="<?= (int)$k['id'] ?>"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
+      <?php if ($k['injured']): ?>
+        <span class="pill injured"><?= e($k['first_name']) ?>: <?= e(injured_label($k)) ?></span><?php if ($k['injured_note'] !== ''): ?> <span class="note"><?= e($k['injured_note']) ?></span><?php endif ?>
+        <button class="linkbtn" name="injured" value="0">wieder gesund</button>
+      <?php else: ?>
+        <details><summary class="note">verletzt melden</summary>
+          <div class="row tight"><input type="date" name="until" min="<?= date('Y-m-d') ?>" aria-label="Verletzt bis (freiwillig)" title="Voraussichtlich bis (freiwillig)">
+            <input type="text" name="injured_note" maxlength="200" placeholder="was ist passiert? (freiwillig)" aria-label="Notiz" class="grow">
+            <button class="btn ghost small" name="injured" value="1">Verletzt</button></div></details>
+      <?php endif ?>
+    </form>
+    <?php endif ?>
   <?php endforeach ?>
 
   <?php foreach ($fps as $p): $link = parent_link($p); $pid = (int)$p['id']; ?>

@@ -1,7 +1,7 @@
 <?php
 // Leiterplanung: Zu Saisonbeginn tragen sich die Leiter für die Trainings ein («Meine Planung»).
 // Hauptleiter sehen pro Event, ob genug Leiter da sind, und ergänzen oder streichen Leiter.
-// Serien, Excel und Gesamtplan liegen unter «Saisonplanung» (saison.php).
+// Excel und Gesamtplan liegen unter «Einstellungen» bzw. beim Admin unter «Saisonplanung».
 
 declare(strict_types=1);
 require dirname(__DIR__) . '/inc/bootstrap.php';
@@ -96,7 +96,7 @@ if (isset($_GET['export']) || isset($_GET['druck'])) {
     $all = $view === 'alle';
     $onlyMine = $view === 'mein';
     $title = $all ? 'Leiterplan' : ($onlyMine ? 'Meine Einsätze: ' : 'Alle Termine: ') . $me['name'];
-    layout_head('Leiterplan drucken', admin_nav(), $leads ? 'leaders.php' : 'plan.php');
+    layout_head('Leiterplan drucken', admin_nav(), $leads ? 'settings.php' : 'plan.php');
     ?>
     <div><p class="eyebrow"><?= e($config['site_name']) ?> · Saison <?= e($label) ?></p>
       <h1><?= e($title) ?></h1>
@@ -151,7 +151,7 @@ if (isset($_GET['export']) || isset($_GET['druck'])) {
         <p class="note">So geht es: diese Seite in Safari oder Chrome öffnen (Adresse unten kopieren) und dort <b>Teilen → Drucken</b> wählen. Dort lässt sich der Plan auch als PDF sichern.</p>
         <input type="text" readonly value="<?= e(base_url() . '/admin/plan.php?druck=' . $view) ?>" aria-label="Adresse dieser Seite" onclick="this.select()">
       </div>
-      <a class="note" href="<?= $leads ? 'leaders.php' : 'saison.php' ?>">← Zurück</a>
+      <a class="note" href="<?= $leads ? 'settings.php' : settings_home()[0] ?>">← Zurück</a>
     </div>
     <?php
     layout_foot();
@@ -300,6 +300,6 @@ foreach ($secEvents as $ev):
 <?php endforeach;
     if ($secNo === 1): ?></details><?php endif;
 endforeach ?>
-<?php if (!$events): ?><div class="card"><p><?= $isHead ? 'Noch keine Events. Erstelle unter <a href="saison.php">Saisonplanung</a> eine Serie für die Saison.' : 'Noch keine Events geplant.' ?></p></div><?php endif ?>
+<?php if (!$events): ?><div class="card"><p><?= $isHead ? 'Noch keine Events. Erstelle unter <a href="index.php">Events</a> mehrere Termine als Serie.' : 'Noch keine Events geplant.' ?></p></div><?php endif ?>
 <p class="note"><a href="?alle=<?= $showPast ? '0' : '1' ?>"><?= $showPast ? 'Nur kommende Events zeigen' : 'Ganze Saison zeigen (auch vergangene)' ?></a></p>
 <?php layout_foot();

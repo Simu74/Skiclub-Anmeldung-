@@ -43,7 +43,20 @@ Einfache Web-App, mit der Eltern ihre Kinder für Trainings und Rennen anmelden 
 
 Jede Rolle sieht oben, wer angemeldet ist, und kann sich dort abmelden (wichtig beim Wechsel auf eine andere Person oder Rolle).
 
-Stufen: Blau 1–2, Rot 3–4, Schwarz 5. Rennkategorien (U10–U16) werden aus dem Jahrgang berechnet.
+Stufen: Blau 1–2, Rot 3–4, Schwarz 5. Rennkategorien (U11–U21) werden aus dem Jahrgang berechnet.
+
+## Version 2.0 (in Arbeit)
+
+Die aktuelle Version steht für alle Rollen unten auf jeder Seite (z.B. «Version 2.0.0-beta.1»). Bei Fragen an den Support bitte immer angeben.
+
+**Etappe 1 (2.0.0-beta.1)**
+- Reiter Hauptleiter: Events, Plan, Einstellungen. Die bisherige Saisonplanung ist neu ein eigenes Modul des Admins (Familien, Leiterplanung, Vorlagen & Kategorien, Kommunikation). Hauptleiter erreichen Familien, Vorlagen, Team und Excel unter «Einstellungen».
+- Neues Event aus Vorlage (nach Kategorie gruppiert) oder leer, «Speichern & freigeben», mehrere Events als Serie direkt unter Events. Hauptleiter können Events freigeben, zurückziehen & bearbeiten, absagen und löschen.
+- Vorlagen aus «Treffpunkte und Zeiten»: Elsigenalp, Metsch, Kiental, Faltschen, Tschentenalp, je Mittwoch und Samstag.
+- Treffpunkt und Trainingsende/Abholen als eigene Felder bei Event und Vorlage, für Eltern und in den WhatsApp-Texten sichtbar.
+- Kind «verletzt» melden (Eltern unter «Meine Kinder» oder Leitung bei den Familien), optional mit Datum: gilt bei allen Events als abgemeldet, bis es wieder gesund gemeldet wird.
+- Rennkategorien nach Swiss-Ski-Tabelle (U11 bis U21), vom Admin änderbar. Alter = Startjahr der Saison minus Jahrgang.
+- Klub-Logo als Symbol auf dem Home-Bildschirm (iPhone/Android). Der Admin kann unter «Einstellungen» ein anderes Logo hochladen.
 
 ## Installation auf dem Webhosting
 

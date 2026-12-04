@@ -239,4 +239,92 @@ function migrate(PDO $pdo): void
         COMMIT;
         SQL);
     }
+    migrate_v2($pdo);
+}
+
+/**
+ * Version 2.0: Einstellungen, Treffpunkt, «verletzt», Rennkategorien, Vorlagen aus «Treffpunkte und Zeiten».
+ * Jede Änderung wird an der Tabelle bzw. Spalte erkannt, nicht an user_version.
+ */
+function migrate_v2(PDO $pdo): void
+{
+    if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'")->fetchColumn()) {
+        $pdo->exec("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')");
+    }
+    if (!has_column($pdo, 'events', 'meeting')) {
+        // Treffpunkt und Trainingsende/Abholung als eigene Felder (place bleibt der Ort)
+        $pdo->exec(<<<SQL
+        BEGIN;
+        ALTER TABLE events ADD COLUMN meeting TEXT NOT NULL DEFAULT '';
+        ALTER TABLE events ADD COLUMN pickup TEXT NOT NULL DEFAULT '';
+        ALTER TABLE event_templates ADD COLUMN meeting TEXT NOT NULL DEFAULT '';
+        ALTER TABLE event_templates ADD COLUMN pickup TEXT NOT NULL DEFAULT '';
+        COMMIT;
+        SQL);
+    }
+    if (!has_column($pdo, 'kids', 'injured')) {
+        // Verletzt: gilt bei allen Events als abgemeldet, bis «wieder gesund» oder bis zum Datum injured_until
+        $pdo->exec(<<<SQL
+        BEGIN;
+        ALTER TABLE kids ADD COLUMN injured INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE kids ADD COLUMN injured_until TEXT NOT NULL DEFAULT '';
+        ALTER TABLE kids ADD COLUMN injured_note TEXT NOT NULL DEFAULT '';
+        COMMIT;
+        SQL);
+    }
+    if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'race_categories'")->fetchColumn()) {
+        // Alter = Startjahr der Saison minus Jahrgang (Saison 26/27: 2026 - Jahrgang), wie in der Swiss-Ski-Tabelle
+        $pdo->exec(<<<SQL
+        BEGIN;
+        CREATE TABLE race_categories (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            age_from INTEGER NOT NULL,
+            age_to INTEGER NOT NULL,
+            sort INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT INTO race_categories (name, age_from, age_to, sort) VALUES
+            ('U11', 0, 10, 1), ('U12', 11, 11, 2), ('U14', 12, 13, 3), ('U16', 14, 15, 4), ('U18', 16, 17, 5), ('U21', 18, 20, 6);
+        COMMIT;
+        SQL);
+    }
+    // Vorlagen aus «Treffpunkte und Zeiten» einmalig anlegen (gelöschte kommen nicht wieder)
+    $seeded = $pdo->query("SELECT value FROM settings WHERE key = 'seed_treffpunkte'")->fetchColumn();
+    if (!$seeded) {
+        $onCat = $pdo->query("SELECT id FROM event_categories WHERE kind = 'on' ORDER BY sort LIMIT 1")->fetchColumn() ?: null;
+        $sort = (int)$pdo->query('SELECT COALESCE(MAX(sort), 0) FROM event_templates')->fetchColumn();
+        $mat = 'Skis, Helm, Rückenpanzer, Skipass';
+        $rows = [
+            // Name, Ort, Wochentag, Zeit, Treffpunkt, Trainingsende / Abholung
+            ['Elsigenalp Mittwoch', 'Elsigenalp', 3, '13:30–15:45', '13.30 Uhr beim Kinderlift vor dem Restaurant', '15.45 Uhr beim Kinderlift vor dem Restaurant, 16.00 Uhr Talstation Gondelbahn Elsigbach'],
+            ['Elsigenalp Samstag', 'Elsigenalp', 6, '13:00–15:45', '13.00 Uhr beim Kinderlift vor dem Restaurant', '15.45 Uhr beim Kinderlift vor dem Restaurant, 16.00 Uhr Talstation Gondelbahn Elsigbach'],
+            ['Metsch Mittwoch', 'Metsch', 3, '13:30–16:00', '13.30 Uhr Talstation Skilift', '16.00 Uhr Talstation Skilift'],
+            ['Metsch Samstag', 'Metsch', 6, '13:00–16:00', '13.00 Uhr Talstation Skilift', '16.00 Uhr Talstation Skilift'],
+            ['Kiental Mittwoch', 'Kiental', 3, '13:30–16:00', '13.30 Uhr Talstation Sesselbahn', '16.00 Uhr Talstation Sesselbahn'],
+            ['Kiental Samstag', 'Kiental', 6, '13:00–16:00', '13.00 Uhr Talstation Sesselbahn', '16.00 Uhr Talstation Sesselbahn'],
+            ['Faltschen Mittwoch', 'Faltschen', 3, '13:30–16:00', '13.30 Uhr Talstation Skilift', '16.00 Uhr Talstation Skilift'],
+            ['Faltschen Samstag', 'Faltschen', 6, '13:00–16:00', '13.00 Uhr Talstation Skilift', '16.00 Uhr Talstation Skilift'],
+            ['Tschentenalp Mittwoch', 'Tschentenalp', 3, '13:30–16:00', '13.30 Uhr Bergstation Gondelbahn', '16.00 Uhr Bergstation Gondelbahn'],
+            ['Tschentenalp Samstag', 'Tschentenalp', 6, '13:00–15:45', '13.00 Uhr Bergstation Gondelbahn', '15.45 Uhr Bergstation Gondelbahn, 16.00 Uhr Talstation Gondelbahn'],
+        ];
+        $exists = $pdo->prepare('SELECT 1 FROM event_templates WHERE name = ?');
+        $ins = $pdo->prepare('INSERT INTO event_templates (name, category_id, title, weekday, time_text, place, meeting, pickup, material, min_skill, deadline_days, sort)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)');
+        $pdo->beginTransaction();
+        foreach ($rows as [$name, $place, $wd, $time, $meet, $pick]) {
+            $exists->execute([$name]);
+            if ($exists->fetchColumn()) continue;
+            $ins->execute([$name, $onCat, 'On Snow ' . $place, $wd, $time, $place, $meet, $pick, $mat, $wd === 3 ? 1 : 2, ++$sort]);
+        }
+        $pdo->exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('seed_treffpunkte', '1')");
+        $pdo->commit();
+    }
+}
+
+function has_column(PDO $pdo, string $table, string $column): bool
+{
+    foreach ($pdo->query("PRAGMA table_info($table)") as $c) {
+        if ($c['name'] === $column) return true;
+    }
+    return false;
 }

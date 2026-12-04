@@ -84,9 +84,9 @@ $levels = array_reverse(skill_levels(), true);   // oberste Stufe zuoberst
 $max = skill_max();
 $lowest = array_key_first(skill_levels());
 
-layout_head('Einstufungen', admin_nav(), 'saison.php');
+layout_head('Einstufungen', admin_nav(), settings_home()[0]);
 ?>
-<div><p class="eyebrow"><a href="saison.php">← Saisonplanung</a></p><h1>Einstufungen</h1></div>
+<div><p class="eyebrow"><a href="<?= settings_home()[0] ?>">← <?= settings_home()[1] ?></a></p><h1>Einstufungen</h1></div>
 
 <div class="card stack">
   <p class="note">Nach diesen Stufen werden die Kinder eingestuft und die Gruppen eingeteilt. Die oberste Stufe können die stärksten Kinder,

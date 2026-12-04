@@ -1,8 +1,11 @@
 <?php
 declare(strict_types=1);
 
+/** Release-Version, wird für alle Rollen unten auf jeder Seite angezeigt (Support). */
+const APP_VERSION = '2.0.0-beta.1';
+
 const EVENT_TYPES = ['off' => 'Off Snow', 'on' => 'On Snow', 'race' => 'Rennen'];
-const EVENT_STATUS = ['draft' => 'Entwurf', 'open' => 'Freigeschaltet', 'cancelled' => 'Abgesagt'];
+const EVENT_STATUS = ['draft' => 'Entwurf', 'open' => 'Freigegeben', 'cancelled' => 'Abgesagt'];
 const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const MONTHS = [1 => 'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const WEEKDAY_NAMES = [1 => 'Montag', 2 => 'Dienstag', 3 => 'Mittwoch', 4 => 'Donnerstag', 5 => 'Freitag', 6 => 'Samstag', 0 => 'Sonntag'];
@@ -403,13 +406,91 @@ function season_year(?int $now = null): int
     return (int)date('n', $now) >= 7 ? $y + 1 : $y;
 }
 
+/** Rennkategorien (vom Admin gepflegt), sortiert. */
+function race_categories(): array
+{
+    static $cats = null;
+    return $cats ??= db()->query('SELECT * FROM race_categories ORDER BY sort, age_from')->fetchAll();
+}
+
+/**
+ * Rennkategorie nach Jahrgang. Alter wie bei Swiss-Ski: Startjahr der Saison minus Jahrgang
+ * (Saison 26/27: 2026 − 2016 = 10 → U11).
+ */
 function race_category(int $birthYear, ?int $seasonYear = null): string
 {
-    $age = ($seasonYear ?? season_year()) - $birthYear;
-    if ($age < 10) return 'U10';
-    if ($age < 12) return 'U12';
-    if ($age < 14) return 'U14';
-    return 'U16';
+    $age = ($seasonYear ?? season_year()) - 1 - $birthYear;
+    foreach (race_categories() as $c) {
+        if ($age >= (int)$c['age_from'] && $age <= (int)$c['age_to']) {
+            return $c['name'];
+        }
+    }
+    return '–';
+}
+
+/** Ist das Kind am Datum (Y-m-d) als verletzt markiert? */
+function kid_injured(array $kid, ?string $date = null): bool
+{
+    if (empty($kid['injured'])) {
+        return false;
+    }
+    $until = (string)($kid['injured_until'] ?? '');
+    return $until === '' || ($date ?? date('Y-m-d')) <= $until;
+}
+
+/** «verletzt» oder «verletzt bis 12.01.» */
+function injured_label(array $kid): string
+{
+    $until = (string)($kid['injured_until'] ?? '');
+    return 'verletzt' . ($until !== '' ? ' bis ' . date('d.m.', strtotime($until)) : '');
+}
+
+/**
+ * Verletzte Kinder bei kommenden Events als abgemeldet («Verletzt») eintragen,
+ * damit die Eltern nicht jedes Mal abmelden müssen. Ohne $kidId für alle verletzten Kinder.
+ * Meldet die Leitung ein verletztes Kind trotzdem an (z.B. kommt zum Zuschauen), bleibt das so.
+ */
+function apply_injuries(?int $kidId = null, ?int $eventId = null): void
+{
+    $where = ["k.injured = 1", "e.status <> 'cancelled'", "e.date >= date('now', 'localtime')", "(k.injured_until = '' OR e.date <= k.injured_until)"];
+    $args = [];
+    if ($kidId) { $where[] = 'k.id = ?'; $args[] = $kidId; }
+    if ($eventId) { $where[] = 'e.id = ?'; $args[] = $eventId; }
+    $st = db()->prepare("INSERT INTO registrations (event_id, kid_id, status, reason, note, updated_at, by_at)
+        SELECT e.id, k.id, 'out', 'Verletzt', '', datetime('now'), datetime('now', 'localtime') FROM kids k, events e
+        WHERE " . implode(' AND ', $where) . "
+        ON CONFLICT(event_id, kid_id) DO UPDATE SET status = 'out', reason = 'Verletzt', updated_at = excluded.updated_at, by_at = excluded.by_at
+          WHERE registrations.reason <> 'Verletzt' AND NOT (registrations.status = 'in' AND registrations.note = 'durch Leitung')");
+    $st->execute($args);
+}
+
+/** Kind als verletzt markieren ($on = true) oder wieder gesund melden. */
+function set_injured(int $kidId, bool $on, string $until = '', string $note = ''): void
+{
+    $until = preg_match('/^\d{4}-\d{2}-\d{2}$/', $until) ? $until : '';
+    db()->prepare('UPDATE kids SET injured = ?, injured_until = ?, injured_note = ? WHERE id = ?')
+        ->execute([$on ? 1 : 0, $on ? $until : '', $on ? mb_substr(trim($note), 0, 200) : '', $kidId]);
+    // Zuerst alte «Verletzt»-Abmeldungen bei offenen Events entfernen (z.B. neues Datum oder wieder gesund),
+    // damit das Kind wieder angemeldet werden kann.
+    db()->prepare("DELETE FROM registrations WHERE kid_id = ? AND reason = 'Verletzt'
+        AND event_id IN (SELECT id FROM events WHERE date >= date('now', 'localtime') AND deadline > datetime('now', 'localtime'))")->execute([$kidId]);
+    if ($on) {
+        apply_injuries($kidId);
+    }
+}
+
+/** Einstellung aus der Tabelle settings (z.B. Logo). */
+function setting(string $key, string $default = ''): string
+{
+    $st = db()->prepare('SELECT value FROM settings WHERE key = ?');
+    $st->execute([$key]);
+    $v = $st->fetchColumn();
+    return $v === false ? $default : (string)$v;
+}
+
+function set_setting(string $key, string $value): void
+{
+    db()->prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)')->execute([$key, $value]);
 }
 
 /**
@@ -514,6 +595,11 @@ function layout_head(string $title, array $nav = [], string $active = '', ?array
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title><?= e($title) ?> · <?= e($config['site_name']) ?></title>
+<link rel="manifest" href="<?= $prefix ?>manifest.php?app=<?= $prefix ? 'leiter' : 'eltern' . (($tok = (string)($_GET['f'] ?? $_COOKIE['familie'] ?? '')) && preg_match('/^[a-f0-9]{32}$/', $tok) ? '&amp;f=' . $tok : '') ?>">
+<link rel="icon" type="image/png" sizes="192x192" href="<?= $prefix ?>icon.php?s=192&amp;v=<?= e(icon_version()) ?>">
+<link rel="apple-touch-icon" href="<?= $prefix ?>icon.php?s=180&amp;v=<?= e(icon_version()) ?>">
+<meta name="apple-mobile-web-app-title" content="<?= e(app_short_name()) ?>">
+<meta name="theme-color" content="#1A5E92">
 <link rel="stylesheet" href="<?= $prefix ?>assets/style.css?v=<?= asset_version('style.css') ?>">
 <style><?= skill_css() ?></style>
 </head>
@@ -538,9 +624,24 @@ function asset_version(string $file): string
     return (string)(@filemtime(APP_ROOT . '/assets/' . $file) ?: 1);
 }
 
+/** Kurzer Name unter dem Symbol auf dem Home-Bildschirm. */
+function app_short_name(): string
+{
+    return 'JO SCGK';
+}
+
+/** Ändert sich, wenn der Admin ein neues Logo hochlädt (damit Handys das neue Symbol holen). */
+function icon_version(): string
+{
+    global $config;
+    $f = $config['data_dir'] . '/logo.png';
+    return is_file($f) ? (string)filemtime($f) : 'standard';
+}
+
 function layout_foot(): void
 {
     $prefix = str_ends_with(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/admin') ? '../' : '';
+    echo '<footer class="version note">Version ' . e(APP_VERSION) . '</footer>';
     echo '</main><script src="' . $prefix . 'assets/app.js?v=' . asset_version('app.js') . '"></script></body></html>';
 }
 
@@ -549,15 +650,25 @@ function admin_nav(): array
     $me = current_leader();
     $head = has_role($me, 'hauptleiter');
     $nav = ['index.php' => $head ? 'Events' : 'Einsätze', 'plan.php' => 'Plan'];
-    if ($head) {
-        // Familien, Vorlagen und Serien braucht es meist nur einmal pro Saison
+    if (has_role($me, 'admin')) {
+        // Saisonplanung ist ein eigenes Modul des Admins (Familien, Leiter, Vorlagen, Kommunikation)
         $nav['saison.php'] = 'Saisonplanung';
     }
-    $nav['leaders.php'] = has_role($me, 'hauptleiter') ? 'Team' : 'Einstellungen';
+    // Alles, was es nicht direkt im Ablauf Erstellen → Planen → Abschliessen braucht
+    $nav['settings.php'] = 'Einstellungen';
     if (has_role($me, 'admin')) {
         $nav['stats.php'] = 'Statistik';
     }
     return $nav;
+}
+
+/**
+ * Wo liegen Familien, Vorlagen, Team usw.? Beim Admin im Modul «Saisonplanung», beim Hauptleiter unter «Einstellungen».
+ * @return array{0:string,1:string} [Seite, Beschriftung]
+ */
+function settings_home(): array
+{
+    return has_role(current_leader(), 'admin') ? ['saison.php', 'Saisonplanung'] : ['settings.php', 'Einstellungen'];
 }
 
 function upload_dir(): string
@@ -601,7 +712,7 @@ function event_from_template(array $t, string $date): array
 {
     return [
         'id' => 0, 'category_id' => $t['category_id'], 'title' => $t['title'], 'date' => $date, 'time_text' => $t['time_text'],
-        'place' => $t['place'], 'material' => $t['material'], 'details' => $t['details'], 'min_skill' => $t['min_skill'],
+        'place' => $t['place'], 'meeting' => $t['meeting'] ?? '', 'pickup' => $t['pickup'] ?? '', 'material' => $t['material'], 'details' => $t['details'], 'min_skill' => $t['min_skill'],
         'deadline' => date('Y-m-d', strtotime($date . ' -' . (int)$t['deadline_days'] . ' days')) . ' 20:00', 'info' => '', 'status' => 'draft',
     ];
 }

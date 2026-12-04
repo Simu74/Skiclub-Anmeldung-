@@ -23,7 +23,7 @@ if ($id) {
 } else {
     $st = $pdo->prepare('SELECT * FROM event_templates WHERE id = ?');
     $st->execute([(int)($_GET['vorlage'] ?? 0)]);
-    $t = $st->fetch() ?: ['category_id' => array_key_first($cats), 'title' => '', 'weekday' => 6, 'time_text' => '', 'place' => '',
+    $t = $st->fetch() ?: ['category_id' => array_key_first($cats), 'title' => '', 'weekday' => 6, 'time_text' => '', 'place' => '', 'meeting' => '', 'pickup' => '',
         'material' => '', 'details' => '', 'min_skill' => 1, 'deadline_days' => 2];
     $ev = event_from_template($t, next_weekday((int)$t['weekday']));
 }
@@ -39,6 +39,8 @@ if (is_post()) {
         'date'        => (string)($_POST['date'] ?? ''),
         'time_text'   => trim((string)($_POST['time_text'] ?? '')),
         'place'       => trim((string)($_POST['place'] ?? '')),
+        'meeting'     => trim(mb_substr((string)($_POST['meeting'] ?? ''), 0, 200)),
+        'pickup'      => trim(mb_substr((string)($_POST['pickup'] ?? ''), 0, 200)),
         'material'    => trim((string)($_POST['material'] ?? '')),
         'details'     => trim(mb_substr((string)($_POST['details'] ?? ''), 0, 5000)),
         'deadline'    => str_replace('T', ' ', (string)($_POST['deadline'] ?? '')),
@@ -57,6 +59,12 @@ if (is_post()) {
             $pdo->prepare('INSERT INTO events (' . implode(',', $cols) . ') VALUES (:' . implode(', :', $cols) . ')')->execute($data);
             $id = (int)$pdo->lastInsertId();
         }
+        if (!empty($_POST['publish'])) {
+            $pdo->prepare("UPDATE events SET status = 'open' WHERE id = ?")->execute([$id]);
+            apply_injuries(null, $id);
+            flash('Gespeichert und freigegeben. Die Einladung für WhatsApp ist bereit.');
+            redirect('event.php?id=' . $id . '&tab=whatsapp&vorlage=einladung');
+        }
         flash('Event gespeichert.');
         redirect('event.php?id=' . $id);
     }
@@ -72,7 +80,12 @@ layout_head($id ? 'Event bearbeiten' : 'Neues Event', admin_nav(), 'index.php');
   <label for="title">Titel</label><input type="text" id="title" name="title" value="<?= e($ev['title']) ?>" required>
   <label for="date">Datum</label><input type="date" id="date" name="date" value="<?= e($ev['date']) ?>" required>
   <label for="time_text">Zeit</label><input type="text" id="time_text" name="time_text" value="<?= e($ev['time_text']) ?>" placeholder="14:00–16:00">
-  <label for="place">Ort / Treffpunkt</label><input type="text" id="place" name="place" value="<?= e($ev['place']) ?>">
+  <label for="place">Ort</label><input type="text" id="place" name="place" value="<?= e($ev['place']) ?>" list="places" placeholder="z.B. Elsigenalp">
+  <label for="meeting">Treffpunkt</label><input type="text" id="meeting" name="meeting" maxlength="200" value="<?= e($ev['meeting']) ?>" list="meetings" placeholder="z.B. 13.00 Uhr Talstation Skilift">
+  <label for="pickup">Trainingsende / Abholen</label><input type="text" id="pickup" name="pickup" maxlength="200" value="<?= e($ev['pickup']) ?>" list="pickups" placeholder="z.B. 16.00 Uhr Talstation Skilift">
+  <?php foreach (['places' => 'place', 'meetings' => 'meeting', 'pickups' => 'pickup'] as $list => $col): ?>
+  <datalist id="<?= $list ?>"><?php foreach ($pdo->query("SELECT $col FROM event_templates WHERE $col <> '' UNION SELECT $col FROM events WHERE $col <> '' ORDER BY 1")->fetchAll(PDO::FETCH_COLUMN) as $v): ?><option value="<?= e($v) ?>"><?php endforeach ?></datalist>
+  <?php endforeach ?>
   <label for="material">Mitnehmen</label><textarea id="material" name="material" rows="2"><?= e($ev['material']) ?></textarea>
   <label for="details">Infos für Eltern (Freitext)</label>
   <div class="toolbar" data-format-for="details">
@@ -87,6 +100,7 @@ layout_head($id ? 'Event bearbeiten' : 'Neues Event', admin_nav(), 'index.php');
   <select id="min_skill" name="min_skill"><?php foreach (skills() as $k => $v): ?><option value="<?= $k ?>" <?= (int)$ev['min_skill'] === $k ? 'selected' : '' ?>><?= $k === 1 ? 'Alle Kinder' : 'Ab Stufe ' . e($v) ?></option><?php endforeach ?></select>
   <label for="info">Kurzinfo (z.B. «Findet statt, wir gehen biken»)</label><input type="text" id="info" name="info" value="<?= e($ev['info']) ?>">
   <button class="btn">Speichern</button>
+  <?php if (($ev['status'] ?? 'draft') === 'draft'): ?><button class="btn ghost" name="publish" value="1">Speichern &amp; freigeben</button><?php endif ?>
   <a class="note" href="<?= $id ? 'event.php?id=' . $id : 'index.php' ?>">Abbrechen</a>
 </form>
 <?php layout_foot();
