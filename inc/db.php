@@ -272,6 +272,23 @@ function migrate_v2(PDO $pdo): void
         COMMIT;
         SQL);
     }
+    if (!has_column($pdo, 'events', 'published_at')) {
+        // Ablauf: freigegeben (Hinweis an Eltern/Leiter), Erinnerung gesendet, Präsenzliste gesendet, abgeschlossen
+        $pdo->exec(<<<SQL
+        BEGIN;
+        ALTER TABLE events ADD COLUMN published_at TEXT;
+        ALTER TABLE events ADD COLUMN reminder_sent_at TEXT;
+        ALTER TABLE events ADD COLUMN report_sent_at TEXT;
+        ALTER TABLE events ADD COLUMN closed_at TEXT;
+        UPDATE events SET published_at = datetime('now', 'localtime') WHERE status <> 'draft';
+        UPDATE events SET closed_at = datetime('now', 'localtime'), report_sent_at = datetime('now', 'localtime') WHERE date < date('now', 'localtime');
+        ALTER TABLE parents ADD COLUMN seen_at TEXT;
+        ALTER TABLE leaders ADD COLUMN seen_at TEXT;
+        UPDATE parents SET seen_at = datetime('now', 'localtime');
+        UPDATE leaders SET seen_at = datetime('now', 'localtime');
+        COMMIT;
+        SQL);
+    }
     if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'race_categories'")->fetchColumn()) {
         // Alter = Startjahr der Saison minus Jahrgang (Saison 26/27: 2026 - Jahrgang), wie in der Swiss-Ski-Tabelle
         $pdo->exec(<<<SQL
@@ -287,6 +304,88 @@ function migrate_v2(PDO $pdo): void
             ('U11', 0, 10, 1), ('U12', 11, 11, 2), ('U14', 12, 13, 3), ('U16', 14, 15, 4), ('U18', 16, 17, 5), ('U21', 18, 20, 6);
         COMMIT;
         SQL);
+    }
+    if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'form_fields'")->fetchColumn()) {
+        // Frei definierbare Angaben (z.B. AHV-Nummer, Krankenkasse), pro Familie oder pro Kind.
+        // Werte als JSON in families.extra / kids.extra: {"<feld-id>": "<wert>"}
+        $pdo->exec(<<<SQL
+        BEGIN;
+        CREATE TABLE form_fields (
+            id INTEGER PRIMARY KEY,
+            scope TEXT NOT NULL CHECK (scope IN ('family','kid')),
+            label TEXT NOT NULL,
+            type TEXT NOT NULL DEFAULT 'text',
+            options TEXT NOT NULL DEFAULT '',
+            help TEXT NOT NULL DEFAULT '',
+            required INTEGER NOT NULL DEFAULT 0,
+            active INTEGER NOT NULL DEFAULT 1,
+            sort INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT INTO form_fields (scope, label, type, help, sort) VALUES
+            ('kid', 'AHV-Nummer', 'text', '756.xxxx.xxxx.xx, für die Meldung an J+S', 1),
+            ('kid', 'Krankenkasse und Versicherten-Nr.', 'text', '', 2);
+        ALTER TABLE families ADD COLUMN extra TEXT NOT NULL DEFAULT '{}';
+        ALTER TABLE kids ADD COLUMN extra TEXT NOT NULL DEFAULT '{}';
+        ALTER TABLE families ADD COLUMN signup_at TEXT;
+        -- Erfassungslinks für neue Familien
+        CREATE TABLE signups (
+            id INTEGER PRIMARY KEY,
+            token TEXT NOT NULL UNIQUE,
+            label TEXT NOT NULL DEFAULT '',
+            multi INTEGER NOT NULL DEFAULT 0,
+            uses INTEGER NOT NULL DEFAULT 0,
+            closed INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+        );
+        ALTER TABLE families ADD COLUMN signup_id INTEGER REFERENCES signups(id) ON DELETE SET NULL;
+        COMMIT;
+        SQL);
+    }
+    if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'leader_dates'")->fetchColumn()) {
+        // Verfügbarkeits-Kalender der Leiter: an diesen Tagen verfügbar. Eigener Link pro Leiter (cal_token).
+        $pdo->exec(<<<SQL
+        BEGIN;
+        CREATE TABLE leader_dates (
+            leader_id INTEGER NOT NULL REFERENCES leaders(id) ON DELETE CASCADE,
+            date TEXT NOT NULL,
+            PRIMARY KEY (leader_id, date)
+        );
+        ALTER TABLE leaders ADD COLUMN cal_token TEXT;
+        COMMIT;
+        SQL);
+    }
+    if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'msg_templates'")->fetchColumn()) {
+        // Kommunikation: WhatsApp- und E-Mail-Vorlagen, Empfängergruppen, E-Mail der Leiter
+        $pdo->exec(<<<SQL
+        BEGIN;
+        CREATE TABLE msg_templates (
+            id INTEGER PRIMARY KEY,
+            channel TEXT NOT NULL CHECK (channel IN ('whatsapp','email')),
+            key TEXT NOT NULL DEFAULT '',
+            name TEXT NOT NULL,
+            subject TEXT NOT NULL DEFAULT '',
+            body TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1,
+            sort INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE msg_groups (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT '' CHECK (kind IN ('', 'leiter', 'team', 'eltern')),
+            wa_link TEXT NOT NULL DEFAULT '',
+            emails TEXT NOT NULL DEFAULT '',
+            sort INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT INTO msg_groups (name, kind, sort) VALUES ('Eltern', 'eltern', 1), ('Leiter', 'leiter', 2), ('Ganzes Team', 'team', 3);
+        COMMIT;
+        SQL);
+        if (!has_column($pdo, 'leaders', 'email')) {
+            $pdo->exec("ALTER TABLE leaders ADD COLUMN email TEXT NOT NULL DEFAULT ''");
+        }
+        $ins = $pdo->prepare('INSERT INTO msg_templates (channel, key, name, subject, body, sort) VALUES (?, ?, ?, ?, ?, ?)');
+        foreach (default_msg_templates() as $i => [$ch, $key, $name, $subj, $body]) {
+            $ins->execute([$ch, $key, $name, $subj, $body, $i + 1]);
+        }
     }
     // Vorlagen aus «Treffpunkte und Zeiten» einmalig anlegen (gelöschte kommen nicht wieder)
     $seeded = $pdo->query("SELECT value FROM settings WHERE key = 'seed_treffpunkte'")->fetchColumn();

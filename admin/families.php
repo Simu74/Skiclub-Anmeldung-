@@ -27,6 +27,20 @@ if (is_post()) {
             $pdo->prepare('UPDATE families SET name = ? WHERE id = ?')->execute([trim((string)$_POST['name']), $fid]);
             flash('Gespeichert.');
             break;
+        case 'extra':
+            // Angaben (frei definierbare Felder) der Familie und ihrer Kinder
+            $st = $pdo->prepare('SELECT extra FROM families WHERE id = ?');
+            $st->execute([$fid]);
+            $pdo->prepare('UPDATE families SET extra = ? WHERE id = ?')->execute([
+                json_encode(read_fields(form_fields('family'), (array)($_POST['extra'] ?? []), extra_values($st->fetchColumn() ?: '{}')), JSON_UNESCAPED_UNICODE), $fid]);
+            $st = $pdo->prepare('SELECT id, extra FROM kids WHERE family_id = ?');
+            $st->execute([$fid]);
+            foreach ($st->fetchAll() as $k) {
+                $pdo->prepare('UPDATE kids SET extra = ? WHERE id = ?')->execute([
+                    json_encode(read_fields(form_fields('kid'), (array)($_POST['kidextra'][$k['id']] ?? []), extra_values($k['extra'])), JSON_UNESCAPED_UNICODE), $k['id']]);
+            }
+            flash('Angaben gespeichert.');
+            break;
         case 'add_parent':
             if (count(family_parents($fid)) >= MAX_PARENTS) {
                 flash('Höchstens ' . MAX_PARENTS . ' Elternteile pro Familie.');
@@ -146,17 +160,23 @@ if (is_post()) {
 
 if (isset($_GET['export'])) {
     require dirname(__DIR__) . '/inc/xlsx.php';
-    $rows = [['Familie', 'Telefon Eltern', 'Vorname', 'Jahrgang', 'Stufe', 'Notfallnummer', 'Hinweise', 'Aktiv',
-        'Elternteil 1', 'E-Mail', 'Elternteil 2', 'Telefon Elternteil 2', 'E-Mail Elternteil 2']];
+    $kf = form_fields('kid');
+    $ff = form_fields('family');
+    $rows = [array_merge(['Familie', 'Telefon Eltern', 'Vorname', 'Jahrgang', 'Stufe', 'Notfallnummer', 'Hinweise', 'Aktiv',
+        'Elternteil 1', 'E-Mail', 'Elternteil 2', 'Telefon Elternteil 2', 'E-Mail Elternteil 2'], array_column($kf, 'label'), array_column($ff, 'label'))];
     $pb = parents_by_family();
-    foreach ($pdo->query('SELECT f.id AS fid, f.name, k.first_name, k.birth_year, k.skill, k.emergency_phone, k.health, k.active
+    foreach ($pdo->query('SELECT f.id AS fid, f.name, f.extra AS fextra, k.extra AS kextra, k.first_name, k.birth_year, k.skill, k.emergency_phone, k.health, k.active
         FROM families f LEFT JOIN kids k ON k.family_id = f.id ORDER BY f.name, k.birth_year') as $r) {
         [$p1, $p2] = array_pad($pb[$r['fid']] ?? [], 2, ['name' => '', 'phone' => '', 'email' => '']);
         $rows[] = [$r['name'], $p1['phone'], (string)$r['first_name'], $r['birth_year'] !== null ? (int)$r['birth_year'] : '',
             $r['skill'] !== null ? skill_name((int)$r['skill']) : '', (string)$r['emergency_phone'], (string)$r['health'], $r['first_name'] === null ? '' : ($r['active'] ? 'ja' : 'nein'),
             $p1['name'], $p1['email'], $p2['name'], $p2['phone'], $p2['email']];
+        $kv = extra_values($r['kextra']);
+        $fv = extra_values($r['fextra']);
+        foreach ($kf as $f) $rows[array_key_last($rows)][] = (string)($kv[$f['id']] ?? '');
+        foreach ($ff as $f) $rows[array_key_last($rows)][] = (string)($fv[$f['id']] ?? '');
     }
-    xlsx_download('familien-' . date('Y-m-d') . '.xlsx', 'Familien', $rows, [18, 16, 14, 10, 11, 16, 30, 7, 14, 24, 14, 16, 24]);
+    xlsx_download('familien-' . date('Y-m-d') . '.xlsx', 'Familien', $rows, array_merge([18, 16, 14, 10, 11, 16, 30, 7, 14, 24, 14, 16, 24], array_fill(0, count($kf) + count($ff), 20)));
 }
 
 $families = $pdo->query('SELECT * FROM families ORDER BY name')->fetchAll();
@@ -165,6 +185,8 @@ foreach ($pdo->query('SELECT * FROM kids ORDER BY birth_year') as $k) {
     $kidsBy[$k['family_id']][] = $k;
 }
 $parentsBy = parents_by_family();
+$kidF = form_fields('kid');
+$famF = form_fields('family');
 $nKids = (int)$pdo->query('SELECT COUNT(*) FROM kids WHERE active = 1')->fetchColumn();
 $openFeedback = $pdo->query('SELECT fb.*, k.first_name, k.skill AS current_skill, f.name AS family_name, f.id AS family_id, l.name AS leader_name, e.title, e.date
     FROM kid_feedback fb JOIN kids k ON k.id = fb.kid_id JOIN families f ON f.id = k.family_id
@@ -262,6 +284,27 @@ layout_head('Familien', admin_nav(), settings_home()[0]);
   </div>
   <?php endforeach ?>
 
+  <?php if ($kidF || $famF):
+      $sum = field_summary($famF, extra_values($f['extra']));
+      $kidSum = [];
+      foreach ($kids as $k) if ($x = field_summary($kidF, extra_values($k['extra']))) $kidSum[$k['first_name']] = $x; ?>
+  <details><summary class="note">Angaben<?= $sum || $kidSum ? '' : ' (noch leer)' ?><?= $f['signup_at'] ? ' · selbst erfasst am ' . e(date('d.m.Y', strtotime($f['signup_at']))) : '' ?></summary>
+    <div class="stack">
+      <?php if ($sum || $kidSum): ?><dl class="meta extra">
+        <?php foreach ($sum as $lbl => $val): ?><dt><?= e($lbl) ?></dt><dd><?= e($val) ?></dd><?php endforeach ?>
+        <?php foreach ($kidSum as $kn => $vals): foreach ($vals as $lbl => $val): ?><dt><?= e($kn) ?>: <?= e($lbl) ?></dt><dd><?= e($val) ?></dd><?php endforeach; endforeach ?>
+      </dl><?php endif ?>
+      <details class="sheet"><summary class="btn ghost small">Angaben bearbeiten</summary>
+        <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="extra"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
+          <?php render_fields(array_map(fn($x) => ['required' => 0] + $x, $famF), extra_values($f['extra']), 'extra', 'afx' . (int)$f['id']); ?>
+          <?php foreach ($kids as $k): ?><p class="eyebrow"><?= e($k['first_name']) ?></p>
+            <?php render_fields(array_map(fn($x) => ['required' => 0] + $x, $kidF), extra_values($k['extra']), 'kidextra[' . (int)$k['id'] . ']', 'akx' . (int)$k['id']); ?>
+          <?php endforeach ?>
+          <button class="btn ghost small">Speichern</button>
+        </form></details>
+    </div>
+  </details>
+  <?php endif ?>
   <details><summary class="note">Bearbeiten, Kind hinzufügen, löschen</summary>
     <div class="stack">
       <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="edit_family"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">

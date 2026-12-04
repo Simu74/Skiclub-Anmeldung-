@@ -45,18 +45,34 @@ Jede Rolle sieht oben, wer angemeldet ist, und kann sich dort abmelden (wichtig 
 
 Stufen: Blau 1–2, Rot 3–4, Schwarz 5. Rennkategorien (U11–U21) werden aus dem Jahrgang berechnet.
 
-## Version 2.0 (in Arbeit)
+## Version 2.0 (Release-Kandidat 2.0.0-rc.1)
 
 Die aktuelle Version steht für alle Rollen unten auf jeder Seite (z.B. «Version 2.0.0-beta.1»). Bei Fragen an den Support bitte immer angeben.
 
 **Etappe 1 (2.0.0-beta.1)**
-- Reiter Hauptleiter: Events, Plan, Einstellungen. Die bisherige Saisonplanung ist neu ein eigenes Modul des Admins (Familien, Leiterplanung, Vorlagen & Kategorien, Kommunikation). Hauptleiter erreichen Familien, Vorlagen, Team und Excel unter «Einstellungen».
+- Reiter Hauptleiter: Events, Plan, Einstellungen. Admin: Saisonplanung, Einstellungen, Statistik (der Admin erstellt und plant keine Events). Die bisherige Saisonplanung ist neu ein eigenes Modul des Admins (Familien, Leiterplanung, Vorlagen & Kategorien, Kommunikation). Hauptleiter erreichen Familien, Vorlagen, Team und Excel unter «Einstellungen».
 - Neues Event aus Vorlage (nach Kategorie gruppiert) oder leer, «Speichern & freigeben», mehrere Events als Serie direkt unter Events. Hauptleiter können Events freigeben, zurückziehen & bearbeiten, absagen und löschen.
 - Vorlagen aus «Treffpunkte und Zeiten»: Elsigenalp, Metsch, Kiental, Faltschen, Tschentenalp, je Mittwoch und Samstag.
 - Treffpunkt und Trainingsende/Abholen als eigene Felder bei Event und Vorlage, für Eltern und in den WhatsApp-Texten sichtbar.
 - Kind «verletzt» melden (Eltern unter «Meine Kinder» oder Leitung bei den Familien), optional mit Datum: gilt bei allen Events als abgemeldet, bis es wieder gesund gemeldet wird.
 - Rennkategorien nach Swiss-Ski-Tabelle (U11 bis U21), vom Admin änderbar. Alter = Startjahr der Saison minus Jahrgang.
 - Klub-Logo als Symbol auf dem Home-Bildschirm (iPhone/Android). Der Admin kann unter «Einstellungen» ein anderes Logo hochladen.
+
+**Etappe 2 (2.0.0-beta.2): Ablauf Hauptleiter**
+- Freigeben: Eltern und Leiter sehen beim nächsten Öffnen ein Hinweis-Fenster «Neues Event». Die WhatsApp-Einladung ist vorbereitet (Versand per Knopf, keine automatische WhatsApp).
+- Unter «Events» eine Liste «Zu erledigen»: Erinnerung fällig, Präsenz fehlt, Event abschliessen.
+- Erinnerung: einstellbar wie viele Stunden vor Anmeldeschluss, automatisch per E-Mail an Familien ohne Antwort (abschaltbar), für die anderen WhatsApp-Knöpfe.
+- Abschluss (neuer Reiter beim Event): Präsenzliste mit anwesenden, kranken und verletzten Kindern und den Leitern, Prüfung ob alle Gruppen die Präsenz gemeldet haben (WhatsApp-Erinnerung an den Leiter), Versand per E-Mail automatisch X Stunden nach Trainingsende an einstellbare Adressen, «Event abschliessen».
+- Neue WhatsApp-Vorlagen «Änderung Ort/Zeit» und «An Leiter».
+
+**Etappe 3: Saisonplanung (Admin)**
+1. *Familien:* Erfassungslink für neue Familien (einmalig oder mehrfach, per WhatsApp oder E-Mail senden). Die Eltern erfassen Familie, Elternteile, Kinder und die Angaben selbst und bekommen danach ihren persönlichen Link. Die Angaben (z.B. AHV-Nummer, Krankenkasse) legt der Admin unter «Angaben» frei fest (Text, Datum, Auswahl, Ja/Nein, Pflichtfeld). Eltern können sie später auf ihrer Seite ändern; sichtbar für Hauptleiter und Admin, auch im Excel-Export.
+2. *Leiterplanung:* Jeder Leiter hat einen persönlichen Kalender-Link (ohne Login) und markiert die Tage, an denen er verfügbar ist. In der Leiterplanung und bei den Gruppen stehen zuerst nur die verfügbaren Leiter zur Auswahl.
+3. *Event-Vorlagen, Kategorien und Rennkategorien* wie in Etappe 1.
+4. *Kommunikation:* WhatsApp- und E-Mail-Vorlagen mit Platzhaltern ({titel}, {datum}, {treffpunkt}, {liste_anmeldungen} …) erstellen, bearbeiten, löschen. Empfängergruppen: Eltern, Leiter, Ganzes Team (automatisch) und eigene Gruppen mit E-Mail-Adressen und WhatsApp-Gruppenlink. Beim Event unter «Kommunikation»: WhatsApp-Text an eine Gruppe, E-Mails wie Rennanmeldung an den Veranstalter.
+
+### Geplante Aufgabe (Cron) bei alwaysdata
+Damit Erinnerungen und Präsenzlisten pünktlich verschickt werden: als Admin unter **Einstellungen › Geplante Aufgabe** die Adresse kopieren (enthält einen geheimen Schlüssel). Bei alwaysdata unter **Erweitert › Geplante Aufgaben › Hinzufügen** den Typ «URL aufrufen» wählen, die Adresse einfügen und «alle 15 Minuten» einstellen. Ohne geplante Aufgabe prüft die App beim Öffnen einer Seite (höchstens alle 10 Minuten).
 
 ## Installation auf dem Webhosting
 

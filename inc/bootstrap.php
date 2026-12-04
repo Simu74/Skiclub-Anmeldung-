@@ -23,6 +23,9 @@ date_default_timezone_set($config['timezone']);
 require __DIR__ . '/db.php';
 require __DIR__ . '/helpers.php';
 require __DIR__ . '/groups.php';
+require __DIR__ . '/workflow.php';
+require __DIR__ . '/fields.php';
+require __DIR__ . '/whatsapp.php';
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_set_cookie_params([
@@ -31,6 +34,20 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
         'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
     ]);
     session_start();
+}
+
+// Zeitgesteuerte Aufgaben (Erinnerungen, Präsenzliste) auch ohne Cron: nach der Seite, höchstens alle 10 Minuten
+if (PHP_SAPI !== 'cli' && !defined('NO_AUTO_TASKS')) {
+    register_shutdown_function(function (): void {
+        if (function_exists('fastcgi_finish_request')) {
+            @fastcgi_finish_request();
+        }
+        try {
+            run_due_tasks();
+        } catch (Throwable $e) {
+            error_log('Aufgaben: ' . $e->getMessage());
+        }
+    });
 }
 
 header('X-Content-Type-Options: nosniff');

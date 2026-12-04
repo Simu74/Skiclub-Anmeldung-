@@ -3,6 +3,10 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/inc/bootstrap.php';
 
 $me = require_leader();
+if (has_role($me, 'admin')) {
+    // Der Admin hat keinen Reiter «Events»: Start ist die Saisonplanung
+    redirect('saison.php');
+}
 $isHead = has_role($me, 'hauptleiter');
 $pdo = db();
 
@@ -51,11 +55,23 @@ if ($isHead && $mode === '' && $events) {
     $events = $inWeek;
 }
 
+$todos = $isHead ? head_todos() : [];
+// Leiter: Hinweis auf neu freigegebene Events
+$newEvents = leads($me) ? new_events_since_last_visit('leaders', (int)$me['id']) : [];
 $openFeedback = $isHead ? (int)$pdo->query('SELECT COUNT(*) FROM kid_feedback WHERE done = 0')->fetchColumn() : 0;
 layout_head($isHead ? 'Events' : 'Einsätze', admin_nav(), 'index.php');
 ?>
 <div><p class="eyebrow"><?= e($config['site_name']) ?></p><h1><?= $isHead ? 'Events' : 'Meine Einsätze' ?></h1></div>
 
+<?php new_events_popup($newEvents, 'plan.php'); ?>
+<?php if ($todos): ?>
+<div class="card stack todo">
+  <h3>Zu erledigen</h3>
+  <?php foreach ($todos as $t): ?>
+    <a class="todoitem <?= e($t['kind']) ?>" href="<?= e($t['href']) ?>"><span><b><?= e($t['event']['title']) ?></b> <span class="note"><?= fmt_date($t['event']['date']) ?></span><br><?= e($t['text']) ?></span><span aria-hidden="true">›</span></a>
+  <?php endforeach ?>
+</div>
+<?php endif ?>
 <?php if ($isHead): ?>
 <details class="card" <?= $events ? '' : 'open' ?>>
   <summary class="row between"><h3>+ Neues Event</h3><span class="note">aus Vorlage oder leer</span></summary>
@@ -78,7 +94,7 @@ layout_head($isHead ? 'Events' : 'Einsätze', admin_nav(), 'index.php');
 <?php foreach ($events as $ev): ?>
 <article class="card">
   <div class="row between"><span class="date"><?= fmt_date($ev['date']) ?><?= $ev['time_text'] !== '' ? ' · ' . e($ev['time_text']) : '' ?></span>
-    <span class="pill <?= e($ev['status']) ?>"><?= EVENT_STATUS[$ev['status']] ?></span></div>
+    <span class="pill <?= e($ev['status']) ?>"><?= $ev['closed_at'] ? 'Abgeschlossen' : EVENT_STATUS[$ev['status']] ?></span></div>
   <div class="row between"><h2><a href="event.php?id=<?= (int)$ev['id'] ?>"><?= e($ev['title']) ?></a></h2>
     <span class="pill <?= e($ev['type']) ?>"><?= e(category_name($ev)) ?></span></div>
   <div class="row stats">

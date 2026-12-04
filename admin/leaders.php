@@ -31,8 +31,8 @@ if (is_post()) {
         } elseif ($exists->fetchColumn()) {
             flash('Diesen Benutzernamen gibt es schon.');
         } else {
-            $pdo->prepare('INSERT INTO leaders (name, phone, username, pass_hash, is_admin, role) VALUES (?, ?, ?, ?, ?, ?)')->execute([
-                trim((string)$_POST['name']), trim((string)$_POST['phone']), $user, password_hash($pass, PASSWORD_DEFAULT), $role === 'admin' ? 1 : 0, $role,
+            $pdo->prepare('INSERT INTO leaders (name, phone, email, username, pass_hash, is_admin, role) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([
+                trim((string)$_POST['name']), trim((string)$_POST['phone']), clean_email((string)($_POST['email'] ?? '')), $user, password_hash($pass, PASSWORD_DEFAULT), $role === 'admin' ? 1 : 0, $role,
             ]);
             flash(ROLES[$role] . ' hinzugefügt.');
         }
@@ -48,8 +48,8 @@ if (is_post()) {
         } elseif ($lid === (int)$me['id'] && $role !== 'admin' && admin_count() <= 1) {
             flash('Es braucht mindestens einen Admin.');
         } else {
-            $pdo->prepare('UPDATE leaders SET name = ?, phone = ?, username = ?, role = ?, is_admin = ? WHERE id = ?')
-                ->execute([$name, trim((string)($_POST['phone'] ?? '')), $user, $role, $role === 'admin' ? 1 : 0, $lid]);
+            $pdo->prepare('UPDATE leaders SET name = ?, phone = ?, email = ?, username = ?, role = ?, is_admin = ? WHERE id = ?')
+                ->execute([$name, trim((string)($_POST['phone'] ?? '')), clean_email((string)($_POST['email'] ?? '')), $user, $role, $role === 'admin' ? 1 : 0, $lid]);
             flash('Gespeichert.');
         }
     } elseif ($isAdmin && $a === 'role') {
@@ -91,6 +91,7 @@ layout_head('Team', admin_nav(), settings_home()[0]);
       <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="edit"><input type="hidden" name="leader_id" value="<?= (int)$l['id'] ?>">
         <label for="en<?= (int)$l['id'] ?>">Name</label><input type="text" id="en<?= (int)$l['id'] ?>" name="name" value="<?= e($l['name']) ?>" required>
         <label for="ep<?= (int)$l['id'] ?>">Handy (für WhatsApp)</label><input type="tel" id="ep<?= (int)$l['id'] ?>" name="phone" value="<?= e($l['phone']) ?>">
+        <label for="em<?= (int)$l['id'] ?>">E-Mail</label><input type="email" id="em<?= (int)$l['id'] ?>" name="email" value="<?= e($l['email']) ?>">
         <label for="eu<?= (int)$l['id'] ?>">Benutzername</label><input type="text" id="eu<?= (int)$l['id'] ?>" name="username" value="<?= e($l['username']) ?>" required>
         <label for="er<?= (int)$l['id'] ?>">Rolle</label>
         <select id="er<?= (int)$l['id'] ?>" name="role"><?php foreach (ROLES as $rk2 => $rv): ?><option value="<?= $rk2 ?>" <?= $l['role'] === $rk2 ? 'selected' : '' ?>><?= $rv ?></option><?php endforeach ?></select>
@@ -110,11 +111,27 @@ layout_head('Team', admin_nav(), settings_home()[0]);
 </div>
 <?php endforeach ?>
 
+<?php if ($byRole['leiter']):
+    $cnt = array_column($pdo->query("SELECT leader_id, COUNT(*) AS n FROM leader_dates WHERE date >= date('now', 'localtime') GROUP BY leader_id")->fetchAll(), 'n', 'leader_id'); ?>
+<div class="card stack">
+  <h3>Verfügbarkeits-Kalender</h3>
+  <p class="note">Jeder Leiter markiert in seinem Kalender die Tage, an denen er leiten kann (ohne Login, persönlicher Link). Bei der Planung stehen dann zuerst die verfügbaren Leiter zur Auswahl.</p>
+  <?php foreach ($byRole['leiter'] as $l): $link = leader_cal_link($l);
+      $msg = "Hallo {$l['name']}! Bitte trag in deinem Kalender ein, an welchen Tagen du in dieser Saison leiten kannst. Du kannst es jederzeit ergänzen:\n$link"; ?>
+    <p class="row between"><span><b><?= e($l['name']) ?></b> <span class="note">· <?= (int)($cnt[$l['id']] ?? 0) ?> Tage verfügbar</span></span>
+      <span class="row tight">
+        <?php if ($l['phone'] !== ''): ?><a class="linkbtn" target="_blank" rel="noopener" href="<?= e(wa_link($msg, $l['phone'])) ?>">per WhatsApp</a><?php endif ?>
+        <a class="linkbtn" href="mailto:?subject=<?= rawurlencode('Verfügbarkeit JO') ?>&amp;body=<?= rawurlencode($msg) ?>">per E-Mail</a>
+      </span></p>
+  <?php endforeach ?>
+</div>
+<?php endif ?>
+
 <div class="card">
   <h3>Was darf welche Rolle?</h3>
   <p><b>Leiter:</b> trägt sich in «Meine Planung» ein, leitet Gruppen, erfasst Präsenz und Rückmeldungen zu Kindern. Nur Leiter erscheinen in der Leiterplanung und in den Gruppen.</p>
   <p><b>Hauptleiter:</b> plant: Events erstellen, freigeben, zurückziehen, absagen und löschen, Leiterplanung führen, Gruppen einteilen, Familien, Vorlagen, WhatsApp-Nachrichten. Leitet selber keine Gruppe.</p>
-  <p><b>Admin:</b> alles vom Hauptleiter, zusätzlich Saisonplanung (Familien, Leiter, Vorlagen, Kommunikation), Team und Rollen, Statistik, Logo.</p>
+  <p><b>Admin:</b> Saisonplanung (Familien, Leiter, Vorlagen, Kommunikation), Team und Rollen, Statistik, Logo. Erstellt und plant keine Events (keine Reiter «Events» und «Plan»).</p>
   <p class="note">Wer plant und selber leitet, braucht zwei Logins: eines als Hauptleiter und eines als Leiter.</p>
 </div>
 
@@ -123,6 +140,7 @@ layout_head('Team', admin_nav(), settings_home()[0]);
   <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="add">
     <label for="ln">Name</label><input type="text" id="ln" name="name" required>
     <label for="lp">Handy (für WhatsApp)</label><input type="tel" id="lp" name="phone">
+    <label for="lm">E-Mail</label><input type="email" id="lm" name="email">
     <label for="lr">Rolle</label>
     <select id="lr" name="role"><?php foreach (ROLES as $rk => $rv): ?><option value="<?= $rk ?>"><?= $rv ?></option><?php endforeach ?></select>
     <label for="lu">Benutzername</label><input type="text" id="lu" name="username" required>

@@ -95,7 +95,7 @@ details.danger summary { color: var(--muted); font-size: 14px; }
 .chip { font-size: 13px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
 .chip.yes { border-color: var(--ok); color: var(--ok); font-weight: 700; }
 
-textarea, select, input[type=text], input[type=tel], input[type=number], input[type=password], input[type=date], input[type=datetime-local] {
+textarea, select, input[type=text], input[type=tel], input[type=number], input[type=password], input[type=email], input[type=url], input[type=date], input[type=datetime-local] {
   width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--surface); min-width: 0;
 }
 .row select, .row input[type=text]:not(.grow) { width: auto; }
@@ -223,3 +223,26 @@ dd form.row.tight select { padding: 4px 8px; min-height: 0; width: auto; }
 .pill.injured, .chip.injured { background: var(--warn-soft); color: var(--warn); }
 .tplgroup { display: flex; flex-direction: column; gap: 6px; }
 @media print { .version { display: none; } }
+dialog.popup { border: none; border-radius: 18px; padding: 20px; max-width: 420px; width: calc(100% - 32px); background: var(--surface); color: var(--ink); box-shadow: 0 10px 40px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 10px; }
+dialog.popup:not([open]) { display: none; }
+dialog.popup::backdrop { background: rgba(10,20,30,.45); }
+.todo .todoitem { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; text-decoration: none; color: var(--ink); background: var(--warn-soft); }
+.todo .todoitem.close { background: var(--ok-soft); }
+.todo .todoitem > span:last-child { font-size: 22px; color: var(--muted); }
+h2.inline { display: inline; }
+.card.highlight { outline: 3px solid var(--ok); }
+.extra dt { font-weight: 600; }
+.cal h3 { margin-bottom: 8px; }
+.calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.calhead { font-size: 12px; color: var(--muted); text-align: center; font-weight: 700; }
+.calday { position: relative; aspect-ratio: 1; border: 1px solid var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; background: var(--surface); }
+.calday input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.calday .num { font-size: 14px; }
+.calday .x { position: absolute; font-size: 22px; font-weight: 700; color: var(--ok); display: none; }
+.calday:has(input:checked) { background: var(--ok-soft); border-color: var(--ok); }
+.calday:has(input:checked) .num { opacity: .35; }
+.calday:has(input:checked) .x { display: block; }
+.calday.hasev { box-shadow: inset 0 -4px 0 var(--accent); }
+.calday.past { opacity: .4; cursor: default; }
+.calday:has(input:focus-visible) { outline: 3px solid var(--accent); }
+.btn.sticky { position: sticky; bottom: 90px; z-index: 5; }

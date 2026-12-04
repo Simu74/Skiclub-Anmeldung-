@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Release-Version, wird für alle Rollen unten auf jeder Seite angezeigt (Support). */
-const APP_VERSION = '2.0.0-beta.1';
+const APP_VERSION = '2.0.0-rc.1';
 
 const EVENT_TYPES = ['off' => 'Off Snow', 'on' => 'On Snow', 'race' => 'Rennen'];
 const EVENT_STATUS = ['draft' => 'Entwurf', 'open' => 'Freigegeben', 'cancelled' => 'Abgesagt'];
@@ -618,6 +618,22 @@ function layout_head(string $title, array $nav = [], string $active = '', ?array
     }
 }
 
+/** Hinweis-Fenster «Neu freigegeben» (Eltern und Leiter), erscheint einmal nach der Freigabe. $href = zusätzlicher Knopf (leer = keiner). */
+function new_events_popup(array $events, string $href): void
+{
+    if (!$events) return;
+    ?>
+<dialog class="popup" open aria-labelledby="newtitle">
+  <h2 id="newtitle"><?= count($events) === 1 ? 'Neues Event' : count($events) . ' neue Events' ?></h2>
+  <?php foreach ($events as $ev): ?>
+    <p><b><?= e($ev['title']) ?></b><br><span class="note"><?= fmt_date($ev['date']) ?><?= $ev['time_text'] !== '' ? ', ' . e($ev['time_text']) : '' ?><?= $ev['place'] !== '' ? ' · ' . e($ev['place']) : '' ?></span>
+      <br><span class="note">Anmelden bis <?= fmt_deadline($ev['deadline']) ?></span></p>
+  <?php endforeach ?>
+  <form method="dialog" class="row"><button class="btn">OK</button><?php if ($href !== ''): ?><a class="btn ghost" href="<?= e($href) ?>">Eintragen</a><?php endif ?></form>
+</dialog>
+<?php
+}
+
 /** Version für CSS/JS-Dateien: ändert sich bei jedem Upload, damit Handys nicht die alte Datei aus dem Cache nehmen. */
 function asset_version(string $file): string
 {
@@ -649,16 +665,13 @@ function admin_nav(): array
 {
     $me = current_leader();
     $head = has_role($me, 'hauptleiter');
-    $nav = ['index.php' => $head ? 'Events' : 'Einsätze', 'plan.php' => 'Plan'];
     if (has_role($me, 'admin')) {
-        // Saisonplanung ist ein eigenes Modul des Admins (Familien, Leiter, Vorlagen, Kommunikation)
-        $nav['saison.php'] = 'Saisonplanung';
+        // Der Admin erstellt und plant keine Events (Simon, 04.12.2026): nur Saisonplanung, Einstellungen, Statistik
+        return ['saison.php' => 'Saisonplanung', 'settings.php' => 'Einstellungen', 'stats.php' => 'Statistik'];
     }
+    $nav = ['index.php' => $head ? 'Events' : 'Einsätze', 'plan.php' => 'Plan'];
     // Alles, was es nicht direkt im Ablauf Erstellen → Planen → Abschliessen braucht
     $nav['settings.php'] = 'Einstellungen';
-    if (has_role($me, 'admin')) {
-        $nav['stats.php'] = 'Statistik';
-    }
     return $nav;
 }
 

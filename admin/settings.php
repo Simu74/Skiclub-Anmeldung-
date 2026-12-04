@@ -25,8 +25,19 @@ if (is_post()) {
             flash('Passwort geändert.');
         }
     } elseif ($a === 'phone') {
-        $pdo->prepare('UPDATE leaders SET phone = ? WHERE id = ?')->execute([trim(mb_substr((string)($_POST['phone'] ?? ''), 0, 40)), $me['id']]);
-        flash('Handynummer gespeichert.');
+        $pdo->prepare('UPDATE leaders SET phone = ?, email = ? WHERE id = ?')->execute([trim(mb_substr((string)($_POST['phone'] ?? ''), 0, 40)), clean_email((string)($_POST['email'] ?? '')), $me['id']]);
+        flash('Kontakt gespeichert.');
+    } elseif ($isHead && $a === 'workflow') {
+        $emails = email_list((string)($_POST['report_emails'] ?? ''));
+        set_setting('report_emails', implode(', ', $emails));
+        set_setting('report_hours', (string)max(0, min(72, (int)($_POST['report_hours'] ?? 2))));
+        set_setting('reminder_hours', (string)max(1, min(168, (int)($_POST['reminder_hours'] ?? 24))));
+        set_setting('reminder_mail', empty($_POST['reminder_mail']) ? '0' : '1');
+        flash(trim((string)($_POST['report_emails'] ?? '')) !== '' && !$emails ? 'Gespeichert, aber die E-Mail-Adresse ist ungültig.' : 'Einstellungen gespeichert.');
+    } elseif ($isAdmin && $a === 'cron_new') {
+        set_setting('cron_key', '');
+        cron_key();
+        flash('Neuer Schlüssel erstellt. Bitte die Adresse der geplanten Aufgabe anpassen.');
     } elseif ($isAdmin && $a === 'logo') {
         $f = $_FILES['logo'] ?? null;
         $target = $config['data_dir'] . '/logo.png';
@@ -66,6 +77,13 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
   <a class="btn" href="plan.php?druck=mein">Meine Einsätze</a>
   <a class="btn ghost" href="plan.php?druck=termine">Alle Termine (Übersicht)</a>
 </div>
+<div class="card stack">
+  <h3>Meine Verfügbarkeit</h3>
+  <p class="note">Im Kalender alle Tage markieren, an denen du leiten kannst. Den persönlichen Link kannst du auch ohne Login öffnen.</p>
+  <a class="btn" href="verfuegbar.php">Kalender öffnen</a>
+  <div class="row"><input type="text" id="callink" value="<?= e(leader_cal_link($me)) ?>" readonly class="linkfield" aria-label="Persönlicher Kalender-Link">
+    <button type="button" class="btn ghost small" data-copy="callink">Link kopieren</button></div>
+</div>
 <?php endif ?>
 
 <?php if ($isHead && !$isAdmin):
@@ -87,10 +105,40 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
 </div>
 <?php endif ?>
 
+<?php if ($isHead): $ws = workflow_settings(); ?>
+<form method="post" class="card stack" id="abschluss"><?= csrf_field() ?><input type="hidden" name="action" value="workflow">
+  <h3>Erinnerungen &amp; Abschluss</h3>
+  <label for="rh">Familien ohne Antwort erinnern</label>
+  <select id="rh" name="reminder_hours"><?php foreach ([6, 12, 24, 36, 48, 72] as $h): ?><option value="<?= $h ?>" <?= $ws['reminder_hours'] === $h ? 'selected' : '' ?>><?= $h ?> Stunden vor Anmeldeschluss</option><?php endforeach ?></select>
+  <label class="switch"><span><b>Erinnerung automatisch per E-Mail</b><br><span class="note">an Familien mit E-Mail-Adresse. Für die anderen erscheint unter «Events» eine Aufgabe mit WhatsApp-Knopf.</span></span>
+    <input type="checkbox" name="reminder_mail" value="1" <?= $ws['reminder_mail'] ? 'checked' : '' ?>></label>
+  <label for="re">Präsenzliste (J+S) per E-Mail an</label>
+  <input type="text" id="re" name="report_emails" value="<?= e($ws['report_emails']) ?>" placeholder="name@beispiel.ch, zweite@beispiel.ch" inputmode="email">
+  <label for="rp">Senden</label>
+  <select id="rp" name="report_hours"><?php foreach ([0, 1, 2, 3, 4, 6, 12, 24] as $h): ?><option value="<?= $h ?>" <?= $ws['report_hours'] === $h ? 'selected' : '' ?>><?= $h === 0 ? 'direkt nach Trainingsende' : "$h Stunden nach Trainingsende" ?></option><?php endforeach ?></select>
+  <p class="note">Die Liste enthält die anwesenden Kinder, kranke und verletzte Kinder und die Leiter. Fehlt die Präsenz einer Gruppe, steht das in der E-Mail und unter «Events» erscheint eine Aufgabe, um den Leiter per WhatsApp zu erinnern.</p>
+  <button class="btn ghost small">Speichern</button>
+</form>
+<?php endif ?>
+
+<?php if ($isAdmin): $cronUrl = base_url() . '/cron.php?key=' . cron_key(); $last = setting('cron_last_run'); ?>
+<div class="card stack">
+  <h3>Geplante Aufgabe (Cron)</h3>
+  <p class="note">Damit Erinnerungen und Präsenzlisten pünktlich verschickt werden, auch wenn niemand die App öffnet. Bei alwaysdata: <b>Erweitert › Geplante Aufgaben › Hinzufügen</b>, Typ «URL aufrufen», diese Adresse eintragen, Häufigkeit alle 15 Minuten.</p>
+  <div class="row"><input type="text" id="cronurl" value="<?= e($cronUrl) ?>" readonly class="linkfield" aria-label="Adresse für die geplante Aufgabe">
+    <button type="button" class="btn ghost small" data-copy="cronurl">Kopieren</button></div>
+  <p class="note"><?= $last !== '' ? 'Zuletzt gelaufen: ' . e(date('d.m.Y H:i', strtotime($last))) : 'Noch nie gelaufen. Ohne geplante Aufgabe prüft die App beim Öffnen einer Seite (höchstens alle 10 Minuten).' ?></p>
+  <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="cron_new"><button class="linkbtn">Neuen Schlüssel erstellen</button></form>
+</div>
+<?php endif ?>
+
 <form method="post" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="phone">
-  <h3>Meine Handynummer</h3>
-  <label for="myphone" class="note">Damit WhatsApp-Nachrichten direkt an dich gesendet werden können</label>
-  <input type="tel" id="myphone" name="phone" value="<?= e($me['phone']) ?>"><button class="btn ghost small">Speichern</button>
+  <h3>Mein Kontakt</h3>
+  <label for="myphone">Handy <span class="note">(damit WhatsApp-Nachrichten direkt an dich gesendet werden können)</span></label>
+  <input type="tel" id="myphone" name="phone" value="<?= e($me['phone']) ?>">
+  <label for="mymail">E-Mail <span class="note">(für Infos ans Team)</span></label>
+  <input type="email" id="mymail" name="email" value="<?= e($me['email'] ?? '') ?>">
+  <button class="btn ghost small">Speichern</button>
 </form>
 
 <form method="post" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="password">

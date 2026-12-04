@@ -24,6 +24,19 @@
     upd();
   });
 
+  // Hinweis-Fenster «Neues Event» als echtes Popup (mit abgedunkeltem Hintergrund)
+  document.querySelectorAll('dialog.popup[open]').forEach(function (d) {
+    if (typeof d.showModal === 'function') { d.close(); d.showModal(); }
+  });
+
+  // Text kopieren und danach WhatsApp-Gruppe öffnen (Einladungslink der Gruppe)
+  document.querySelectorAll('[data-copy-open]').forEach(function (a) {
+    a.addEventListener('click', function () {
+      var el = document.getElementById(a.dataset.copyOpen);
+      if (el && navigator.clipboard) navigator.clipboard.writeText(el.value);
+    });
+  });
+
   // Kopieren
   document.querySelectorAll('[data-copy]').forEach(function (b) {
     b.addEventListener('click', function () {

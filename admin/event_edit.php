@@ -60,8 +60,7 @@ if (is_post()) {
             $id = (int)$pdo->lastInsertId();
         }
         if (!empty($_POST['publish'])) {
-            $pdo->prepare("UPDATE events SET status = 'open' WHERE id = ?")->execute([$id]);
-            apply_injuries(null, $id);
+            publish_event($id);
             flash('Gespeichert und freigegeben. Die Einladung für WhatsApp ist bereit.');
             redirect('event.php?id=' . $id . '&tab=whatsapp&vorlage=einladung');
         }

@@ -7,18 +7,6 @@ $isHead = has_role($me, 'hauptleiter');
 $pdo = db();
 $id = (int)($_GET['id'] ?? 0);
 
-/** Familien mit aktiven Kindern, die für das Event noch nicht geantwortet haben. */
-function silent_families(int $eventId): array
-{
-    // Abmeldungen wegen Verletzung zählen nicht als Antwort; Familien, deren Kinder alle verletzt sind, sind nicht «ohne Antwort».
-    $st = db()->prepare("SELECT * FROM families f WHERE NOT EXISTS (SELECT 1 FROM registrations r JOIN kids k ON k.id = r.kid_id
-        WHERE r.event_id = :e AND k.family_id = f.id AND r.reason <> 'Verletzt')
-        AND EXISTS (SELECT 1 FROM kids k WHERE k.family_id = f.id AND k.active = 1
-            AND NOT EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = :e AND r.kid_id = k.id AND r.reason = 'Verletzt')) ORDER BY name");
-    $st->execute(['e' => $eventId]);
-    return $st->fetchAll();
-}
-
 function get_event(int $id): array
 {
     $st = db()->prepare('SELECT * FROM events WHERE id = ?');
@@ -35,12 +23,12 @@ $self = 'event.php?id=' . $id;
 
 // Reiter in der Reihenfolge, wie sie gebraucht werden
 $tabs = $isHead
-    ? ['anmeldungen' => 'Anmeldungen', 'gruppen' => 'Gruppen', 'whatsapp' => 'WhatsApp', 'praesenz' => 'Präsenz', 'rueckmeldung' => 'Rückmeldungen']
+    ? ['anmeldungen' => 'Anmeldungen', 'gruppen' => 'Gruppen', 'whatsapp' => 'Kommunikation', 'praesenz' => 'Präsenz', 'abschluss' => 'Abschluss', 'rueckmeldung' => 'Rückmeldungen']
     : ['praesenz' => 'Präsenz', 'rueckmeldung' => 'Rückmeldungen', 'gruppen' => 'Gruppen'];
 $tab = isset($tabs[$_GET['tab'] ?? '']) ? $_GET['tab'] : array_key_first($tabs);
 
 // Aktionen und wer sie ausführen darf
-$headOnly = ['remind_mail', 'status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done', 'delete'];
+$headOnly = ['send_email', 'remind_mail', 'status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done', 'delete', 'send_report', 'close', 'reopen'];
 
 if (is_post()) {
     csrf_check();
@@ -53,29 +41,47 @@ if (is_post()) {
     switch ($a) {
         case 'remind_mail':
             // E-Mail-Erinnerung an Familien ohne Antwort: an den zuständigen Elternteil, sonst an alle mit E-Mail
-            $sent = 0;
-            $noMail = 0;
-            foreach (silent_families($id) as $f) {
-                $to = [];
-                $duty = duty_parent((int)$f['id'], $ev['date']);
-                foreach (family_parents((int)$f['id']) as $p) {
-                    if ($p['email'] !== '' && (!$duty || (int)$p['id'] === $duty)) $to[] = $p;
-                }
-                if (!$to) { $noMail++; continue; }
-                foreach ($to as $p) {
-                    $body = 'Hallo ' . parent_name($p, $f['name']) . "\n\nDenkt ihr an die Anmeldung für «{$ev['title']}» am " . fmt_date($ev['date'])
-                        . '? Anmeldeschluss: ' . fmt_deadline($ev['deadline']) . "\n\n" . parent_link($p) . "\n\n" . $config['site_name'];
-                    if (send_mail($p['email'], 'Erinnerung: ' . $ev['title'] . ' ' . fmt_date($ev['date']), $body)) $sent++;
-                }
-            }
+            [$sent, $noMail] = send_reminder_mails($ev);
             flash("$sent Erinnerungen per E-Mail gesendet." . ($noMail ? " $noMail Familien ohne E-Mail: bitte per WhatsApp erinnern." : ''));
+            break;
+        case 'send_email':
+            $to = email_list((string)($_POST['to'] ?? ''));
+            foreach (msg_groups() as $mg) {
+                if ((int)$mg['id'] === (int)($_POST['group_id'] ?? 0)) $to = array_merge($to, group_emails($mg));
+            }
+            $to = array_values(array_unique($to));
+            $subject = trim(mb_substr((string)($_POST['subject'] ?? ''), 0, 200));
+            $body = trim(mb_substr((string)($_POST['body'] ?? ''), 0, 20000));
+            if (!$to || $subject === '' || $body === '') {
+                flash('Bitte Empfänger, Betreff und Text angeben.');
+                break;
+            }
+            $n = 0;
+            foreach ($to as $m) if (send_mail($m, $subject, $body)) $n++;
+            flash($n === count($to) ? "E-Mail an $n Empfänger gesendet." : "Gesendet: $n von " . count($to) . '. Die anderen E-Mails konnten nicht gesendet werden.');
+            break;
+        case 'send_report':
+            if (!email_list(workflow_settings()['report_emails'])) {
+                flash('Zuerst unter «Einstellungen» die E-Mail-Adresse für die Präsenzliste eintragen.');
+                break;
+            }
+            $n = send_presence_report($ev);
+            flash($n ? "Präsenzliste an $n Empfänger gesendet." : 'Die E-Mail konnte nicht gesendet werden.');
+            break;
+        case 'close':
+            $pdo->prepare("UPDATE events SET closed_at = datetime('now', 'localtime') WHERE id = ?")->execute([$id]);
+            flash('Event abgeschlossen.');
+            break;
+        case 'reopen':
+            $pdo->prepare('UPDATE events SET closed_at = NULL WHERE id = ?')->execute([$id]);
+            flash('Abschluss aufgehoben.');
             break;
         case 'status':
             $s = $_POST['status'] ?? '';
             if (isset(EVENT_STATUS[$s])) {
                 $info = $s === 'cancelled' && $ev['info'] === '' ? 'Abgesagt.' : $ev['info'];
                 $pdo->prepare('UPDATE events SET status = ?, info = ? WHERE id = ?')->execute([$s, $info, $id]);
-                if ($s === 'open') apply_injuries(null, $id);
+                if ($s === 'open') publish_event($id);
                 flash(['open' => 'Freigegeben. Eltern und Leiter sehen das Event jetzt. Die Einladung für WhatsApp ist bereit.', 'cancelled' => 'Abgesagt. Die Vorlage «Absage» ist bereit.',
                     'draft' => 'Zurückgezogen. Eltern sehen das Event nicht mehr, Sie können es jetzt bearbeiten.'][$s]);
                 if ($s === 'draft') $back = 'event_edit.php?id=' . $id;
@@ -199,6 +205,9 @@ $st = $pdo->prepare("SELECT a.*, l.name FROM leader_availability a JOIN leaders 
 $st->execute([$id]);
 $availability = $st->fetchAll();
 $avail = array_column($availability, null, 'leader_id');
+// Bei der Gruppeneinteilung nur Leiter zeigen, die verfügbar sind (Kalender oder Leiterplan); ?alle_leiter=1 zeigt alle
+$calAvail = available_leaders($ev['date']);
+$allLeaders = !empty($_GET['alle_leiter']);
 $files = event_files($id);
 $groups = event_groups($ev);
 $myGroups = array_keys(array_filter($groups, fn($g) => (int)$g['leader_id'] === (int)$me['id']));
@@ -363,6 +372,7 @@ layout_head($ev['title'], admin_nav(), 'index.php');
   <?php elseif (!$groups): ?>
   <div class="card"><p>Die Gruppen sind noch nicht eingeteilt.</p></div>
   <?php endif ?>
+  <?php if ($isHead && $groups): ?><p class="note"><?= $allLeaders ? 'Alle Leiter werden angezeigt. <a href="' . $self . '&amp;tab=gruppen">Nur verfügbare</a>' : 'Zur Auswahl stehen die Leiter, die eingetragen oder laut Kalender verfügbar sind. <a href="' . $self . '&amp;tab=gruppen&amp;alle_leiter=1">Alle Leiter zeigen</a>' ?></p><?php endif ?>
   <?php foreach ($groups as $g => $grp): $p = piste((int)round(group_avg_skill($grp))); ?>
   <article class="card group g-<?= $p ?>">
     <div class="row between"><h3>Gruppe <?= $g ?></h3><span class="pill"><?= count($grp['kids']) ?> Kinder</span></div>
@@ -370,7 +380,8 @@ layout_head($ev['title'], admin_nav(), 'index.php');
     <form method="post" class="row nowrap"><?= csrf_field() ?><input type="hidden" name="action" value="leader"><input type="hidden" name="tab" value="gruppen"><input type="hidden" name="group_no" value="<?= $g ?>">
       <label for="ld-<?= $g ?>" class="note">Leiter</label>
       <select id="ld-<?= $g ?>" name="leader_id" data-autosubmit><option value="0">– wählen –</option>
-        <?php foreach ($leaders as $l): $s = $avail[$l['id']]['status'] ?? ''; ?><option value="<?= (int)$l['id'] ?>" <?= (int)$grp['leader_id'] === (int)$l['id'] ? 'selected' : '' ?>><?= $s === 'yes' ? '✓ ' : ($s === 'no' ? '✗ ' : '') ?><?= e($l['name']) ?></option><?php endforeach ?></select>
+        <?php foreach ($leaders as $l): $s = $avail[$l['id']]['status'] ?? '';
+            if (!$allLeaders && $s !== 'yes' && !isset($calAvail[$l['id']]) && (int)$grp['leader_id'] !== (int)$l['id']) continue; ?><option value="<?= (int)$l['id'] ?>" <?= (int)$grp['leader_id'] === (int)$l['id'] ? 'selected' : '' ?>><?= $s === 'yes' ? '✓ ' : ($s === 'no' ? '✗ ' : '') ?><?= e($l['name']) ?></option><?php endforeach ?></select>
       <noscript><button class="btn ghost small">OK</button></noscript></form>
     <?php else: ?>
       <p class="note">Leiter: <b><?= e($leaderById[$grp['leader_id']]['name'] ?? 'noch offen') ?></b></p>
@@ -389,6 +400,58 @@ layout_head($ev['title'], admin_nav(), 'index.php');
   </article>
   <?php endforeach ?>
   <?php if ($groups && $isHead): ?><a class="btn" href="<?= $self ?>&tab=whatsapp&vorlage=gruppen">Gruppenliste per WhatsApp senden</a><?php endif ?>
+
+<?php elseif ($tab === 'abschluss'):
+    $rep = presence_report($ev);
+    $ws = workflow_settings();
+    $over = time() >= event_end_ts($ev);
+    $mailTo = email_list($ws['report_emails']); ?>
+  <div class="card stack">
+    <div class="row between"><h3>Abschluss</h3>
+      <?php if ($ev['closed_at']): ?><span class="pill open">abgeschlossen <?= date('d.m.', strtotime($ev['closed_at'])) ?></span>
+      <?php elseif ($rep['complete']): ?><span class="pill open">Präsenz komplett</span>
+      <?php else: ?><span class="pill draft"><?= $over ? 'Präsenz fehlt' : 'Training noch nicht vorbei' ?></span><?php endif ?></div>
+    <p class="note">
+      <?php if ($ev['report_sent_at']): ?>Präsenzliste gesendet am <?= date('d.m. H:i', strtotime($ev['report_sent_at'])) ?>.
+      <?php elseif ($mailTo): ?>Die Präsenzliste geht automatisch <?= $ws['report_hours'] ?> h nach Trainingsende (<?= date('d.m. H:i', event_end_ts($ev)) ?>) an <?= e(implode(', ', $mailTo)) ?>.
+      <?php else: ?>Für den automatischen Versand unter <a href="settings.php#abschluss">Einstellungen</a> eine E-Mail-Adresse eintragen.<?php endif ?></p>
+  </div>
+
+  <?php if ($rep['missing']): ?>
+  <div class="card stack">
+    <h3>Präsenz noch nicht gemeldet</h3>
+    <?php foreach ($rep['missing'] as $g => $l):
+        $msg = "Hallo " . ($l['name'] ?? '') . ", bitte noch die Präsenz für «{$ev['title']}» vom " . fmt_date($ev['date']) . ($g ? " (Gruppe $g)" : '') . " erfassen. Danke!\n" . base_url() . "/admin/event.php?id=$id&tab=praesenz"; ?>
+      <p class="row between"><span><?= $g ? "Gruppe $g" : 'Alle Kinder' ?> · <b><?= e($l['name'] ?? 'kein Leiter zugeteilt') ?></b></span>
+        <?php if ($l && $l['phone'] !== ''): ?><a class="linkbtn" target="_blank" rel="noopener" href="<?= e(wa_link($msg, $l['phone'])) ?>">per WhatsApp erinnern</a><?php endif ?></p>
+    <?php endforeach ?>
+    <p class="note">Sie können die Präsenz auch selber unter «Präsenz» erfassen.</p>
+  </div>
+  <?php endif ?>
+
+  <div class="card stack">
+    <h3>Anwesend: <?= count($rep['present']) ?></h3>
+    <?php foreach ($rep['present'] as $k): ?><p><?= e($k['first_name'] . ' ' . $k['family_name']) ?> <span class="note">· <?= (int)$k['birth_year'] ?><?= $k['group_no'] ? ' · Gruppe ' . (int)$k['group_no'] : '' ?></span></p><?php endforeach ?>
+    <?php if ($rep['absent']): ?><h3>Angemeldet, nicht da: <?= count($rep['absent']) ?></h3>
+      <?php foreach ($rep['absent'] as $k): ?><p><?= e($k['first_name'] . ' ' . $k['family_name']) ?></p><?php endforeach ?><?php endif ?>
+    <?php if ($rep['sick']): ?><h3>Krank oder verletzt: <?= count($rep['sick']) ?></h3>
+      <?php foreach ($rep['sick'] as $k): ?><p><?= e($k['first_name'] . ' ' . $k['family_name']) ?> <span class="note">· <?= e($k['reason']) ?></span></p><?php endforeach ?><?php endif ?>
+    <h3>Leiter: <?= count($rep['leaders']) ?></h3>
+    <?php foreach ($rep['leaders'] as $n): ?><p><?= e($n) ?></p><?php endforeach ?>
+    <?php if (!$rep['leaders']): ?><p class="note">Keine Leiter eingeteilt.</p><?php endif ?>
+  </div>
+
+  <div class="card stack">
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="tab" value="abschluss">
+      <button class="btn" name="action" value="send_report"><?= $ev['report_sent_at'] ? 'Präsenzliste nochmals senden' : 'Präsenzliste jetzt senden' ?></button></form>
+    <?php if (!$ev['closed_at']): ?>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="tab" value="abschluss">
+      <button class="btn ghost" name="action" value="close">Event abschliessen</button></form>
+    <p class="note">Abgeschlossene Events verschwinden aus den Aufgaben auf der Übersicht.</p>
+    <?php else: ?>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="tab" value="abschluss"><button class="linkbtn" name="action" value="reopen">Abschluss aufheben</button></form>
+    <?php endif ?>
+  </div>
 
 <?php elseif ($tab === 'rueckmeldung'):
     $st = $pdo->prepare('SELECT fb.*, k.first_name, f.name AS family_name, l.name AS leader_name FROM kid_feedback fb
@@ -431,17 +494,26 @@ layout_head($ev['title'], admin_nav(), 'index.php');
   </div>
 
 <?php else:
-    require dirname(__DIR__) . '/inc/whatsapp.php';
     $tpls = whatsapp_templates($ev, $kidsIn, $groups, $drivers, $leaderById, count($silent));
-    $cur = isset($tpls[$_GET['vorlage'] ?? '']) ? $_GET['vorlage'] : 'einladung';
-    $text = $tpls[$cur]['text']; ?>
+    $cur = isset($tpls[$_GET['vorlage'] ?? '']) ? $_GET['vorlage'] : (isset($tpls['einladung']) ? 'einladung' : (string)array_key_first($tpls));
+    $text = $tpls[$cur]['text'] ?? '';
+    $msgGroups = msg_groups();
+    $mailTpls = msg_templates('email');
+    $mailCur = null;
+    foreach ($mailTpls as $mt) if ((string)$mt['id'] === (string)($_GET['mail'] ?? '')) $mailCur = $mt;
+    $mailVars = $mailCur ? event_vars($ev, $kidsIn, $groups, $drivers, $leaderById, count($silent)) : []; ?>
+  <p class="eyebrow">WhatsApp</p>
   <div class="seg"><?php foreach ($tpls as $k => $t): ?><a class="segbtn" href="<?= $self ?>&tab=whatsapp&vorlage=<?= $k ?>" <?= $cur === $k ? 'aria-current="page"' : '' ?>><?= e($t['label']) ?></a><?php endforeach ?></div>
   <div class="card stack">
     <label for="waTxt" class="note">Text (kann angepasst werden)</label>
     <textarea id="waTxt" rows="12" data-wa-source><?= e($text) ?></textarea>
     <a class="btn" id="waOpen" target="_blank" rel="noopener" href="<?= e(wa_link($text)) ?>">In WhatsApp öffnen</a>
     <button type="button" class="btn ghost" data-copy="waTxt">Text kopieren</button>
-    <p class="note">WhatsApp öffnet sich, dann die Gruppe oder Person wählen. In Gruppenlisten stehen nur Vorname und Initial, keine Gesundheitsangaben.</p>
+    <?php foreach (array_filter($msgGroups, fn($mg) => $mg['wa_link'] !== '') as $mg): ?>
+      <a class="btn ghost" href="<?= e($mg['wa_link']) ?>" target="_blank" rel="noopener" data-copy-open="waTxt">Text kopieren &amp; Gruppe «<?= e($mg['name']) ?>» öffnen</a>
+    <?php endforeach ?>
+    <p class="note">WhatsApp öffnet sich, dann die Gruppe oder Person wählen<?= array_filter($msgGroups, fn($mg) => $mg['wa_link'] !== '') ? ', oder direkt eine Gruppe öffnen und den kopierten Text einfügen' : '' ?>. In Gruppenlisten stehen nur Vorname und Initial, keine Gesundheitsangaben.
+      <?php if (has_role($me, 'admin')): ?><a href="comms.php">Vorlagen bearbeiten</a><?php endif ?></p>
   </div>
   <?php if ($cur === 'gruppen' && $groups): ?>
   <div class="card"><h3>Direkt an die Gruppenleiter</h3>
@@ -452,6 +524,24 @@ layout_head($ev['title'], admin_nav(), 'index.php');
     <p class="note">Leiter bekommen ihre Gruppe mit Notfallnummern und Gesundheitshinweisen. Leiter ohne Handynummer fehlen hier.</p>
   </div>
   <?php endif ?>
+
+  <p class="eyebrow" id="mail">E-Mail</p>
+  <div class="card stack">
+    <div class="seg"><?php foreach ($mailTpls as $mt): ?><a class="segbtn" href="<?= $self ?>&tab=whatsapp&vorlage=<?= e($cur) ?>&mail=<?= (int)$mt['id'] ?>#mail" <?= $mailCur && (int)$mailCur['id'] === (int)$mt['id'] ? 'aria-current="page"' : '' ?>><?= e($mt['name']) ?></a><?php endforeach ?></div>
+    <?php if ($mailCur): ?>
+    <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="send_email"><input type="hidden" name="tab" value="whatsapp">
+      <label for="mg">An</label>
+      <select id="mg" name="group_id"><option value="0">– nur Adressen unten –</option>
+        <?php foreach ($msgGroups as $mg): $n = count(group_emails($mg)); ?><option value="<?= (int)$mg['id'] ?>" <?= $n ? '' : 'disabled' ?>><?= e($mg['name']) ?> (<?= $n ?> E-Mail-Adressen)</option><?php endforeach ?></select>
+      <label for="mto">Weitere Adressen <span class="note">(z.B. Veranstalter, durch Komma getrennt)</span></label>
+      <input type="text" id="mto" name="to" inputmode="email" placeholder="rennen@skiclub-beispiel.ch">
+      <label for="msu">Betreff</label><input type="text" id="msu" name="subject" value="<?= e(fill_template($mailCur['subject'], $mailVars)) ?>" required>
+      <label for="mbo">Text</label><textarea id="mbo" name="body" rows="12" required><?= e(fill_template($mailCur['body'], $mailVars)) ?></textarea>
+      <button class="btn">E-Mail senden</button>
+      <p class="note">Jede Person bekommt eine eigene E-Mail, die Adressen der anderen sieht sie nicht.</p>
+    </form>
+    <?php else: ?><p class="note">Vorlage wählen, z.B. «Rennanmeldung» mit der Liste der angemeldeten Kinder an den Veranstalter.</p><?php endif ?>
+  </div>
 <?php endif ?>
 
 <?php if ($isHead): ?>
