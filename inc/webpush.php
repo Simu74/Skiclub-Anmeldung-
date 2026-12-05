@@ -117,6 +117,18 @@ function push_unsubscribe(string $endpoint): void
 }
 
 /**
+ * Nachricht im Format «Declarative Web Push» (Apple, ab iOS 18.4): das iPhone zeigt die Meldung und setzt die
+ * Zahl auf dem Logo selbst (app_badge), auch wenn der Service Worker schläft. Andere Browser geben das JSON an sw.js.
+ */
+function push_declarative(array $p): array
+{
+    $n = ['title' => (string)$p['title'], 'body' => (string)($p['body'] ?? ''), 'navigate' => (string)($p['url'] ?? base_url() . '/')];
+    if (!empty($p['tag'])) $n['tag'] = (string)$p['tag'];
+    if (isset($p['badge'])) $n['app_badge'] = (string)max(0, (int)$p['badge']);
+    return ['web_push' => 8030, 'notification' => $n];
+}
+
+/**
  * Nachrichten senden. $messages = [[sub-row, payload-array], …]. Parallel mit curl_multi.
  * Abgelaufene Abos (404/410) werden gelöscht. Gibt die Anzahl erfolgreicher Zustellungen zurück.
  */
@@ -127,7 +139,7 @@ function push_send(array $messages): int
     $handles = [];
     foreach ($messages as $i => [$sub, $payload]) {
         try {
-            $body = push_encrypt(json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $sub['p256dh'], $sub['auth']);
+            $body = push_encrypt(json_encode(push_declarative($payload), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $sub['p256dh'], $sub['auth']);
         } catch (Throwable $e) {
             continue;
         }

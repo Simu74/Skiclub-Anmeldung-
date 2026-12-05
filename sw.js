@@ -1,23 +1,27 @@
 // Service Worker: zeigt Push-Mitteilungen an und setzt die Zahl auf dem App-Icon.
+// Nachrichten kommen im Format «Declarative Web Push» ({web_push: 8030, notification: {title, body, navigate, app_badge}}).
+// iPhone (ab iOS 18.4) zeigt sie und setzt die Zahl selbst; andere Browser brauchen diesen Service Worker.
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
 
 self.addEventListener('push', function (e) {
   var d = {};
-  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
-  // Zuerst die Zahl auf dem Logo (iOS 16.4+, Android je nach Launcher), dann die Meldung.
-  // Fehler beim einen dürfen das andere nicht verhindern.
-  var badge = Promise.resolve();
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'Anmeldungsportal', body: e.data ? e.data.text() : '' }; }
+  var n = d.notification || d;
+  var badge = n.app_badge !== undefined ? parseInt(n.app_badge, 10) : (typeof d.badge === 'number' ? d.badge : NaN);
   var nav = self.navigator;
-  if (typeof d.badge === 'number' && nav && 'setAppBadge' in nav) {
-    try { badge = (d.badge > 0 ? nav.setAppBadge(d.badge) : nav.clearAppBadge()).catch(function () {}); } catch (err) {}
+  var setBadge = Promise.resolve();
+  if (!isNaN(badge) && nav && 'setAppBadge' in nav) {
+    try { setBadge = (badge > 0 ? nav.setAppBadge(badge) : nav.clearAppBadge()).catch(function () {}); } catch (err) {}
   }
-  e.waitUntil(badge.then(function () {
-    return self.registration.showNotification(d.title || 'Anmeldungsportal', {
-      body: d.body || '',
+  // Safari mit Declarative Web Push: Meldung und Zahl übernimmt das System
+  if (e.notification) { e.waitUntil(setBadge); return; }
+  e.waitUntil(setBadge.then(function () {
+    return self.registration.showNotification(n.title || 'Anmeldungsportal', {
+      body: n.body || '',
       icon: 'icon.php?s=192',
-      tag: d.tag || undefined,
-      data: { url: d.url || './' }
+      tag: n.tag || undefined,
+      data: { url: n.navigate || d.url || './' }
     });
   }));
 });
