@@ -410,6 +410,38 @@ function decide_leave_request(int $reqId, bool $accept, array $head): ?array
     return $r;
 }
 
+/**
+ * Termine eines Leiters (eingetragen oder einer Gruppe zugeteilt), mit Gruppennummern unter 'groups'.
+ * $from/$to im Format Y-m-d; $limit 0 = alle.
+ */
+function leader_termine(int $leaderId, string $from, string $to, int $limit = 0): array
+{
+    $st = db()->prepare("SELECT e.*, (SELECT GROUP_CONCAT(g.group_no) FROM group_leaders g WHERE g.event_id = e.id AND g.leader_id = :l) AS groups
+        FROM events e WHERE e.status <> 'cancelled' AND e.status <> 'draft' AND e.date BETWEEN :f AND :t AND (
+            EXISTS (SELECT 1 FROM leader_availability a WHERE a.event_id = e.id AND a.leader_id = :l AND a.status = 'yes')
+            OR EXISTS (SELECT 1 FROM group_leaders g WHERE g.event_id = e.id AND g.leader_id = :l))
+        ORDER BY e.date, e.time_text" . ($limit ? ' LIMIT ' . (int)$limit : ''));
+    $st->execute(['l' => $leaderId, 'f' => $from, 't' => $to]);
+    return $st->fetchAll();
+}
+
+/** Ein Termin als Zeile mit Datums-Kachel (Einstellungen und «Meine Termine») */
+function render_termin(array $ev, bool $link = true): void
+{
+    $ts = strtotime($ev['date']);
+    $wd = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][(int)date('w', $ts)];
+    $sub = array_filter([$ev['time_text'], $ev['place']]);
+    ?>
+  <<?= $link ? 'a href="event.php?id=' . (int)$ev['id'] . '"' : 'div' ?> class="termin<?= $ev['date'] < date('Y-m-d') ? ' past' : '' ?>">
+    <span class="tdate"><span class="twd"><?= $wd ?></span><span class="tday"><?= date('j', $ts) ?></span><span class="tmon"><?= e(mb_substr(MONTHS[(int)date('n', $ts)], 0, 3)) ?></span></span>
+    <span class="tbody"><b><?= e($ev['title']) ?></b>
+      <?php if ($sub): ?><span class="note"><?= e(implode(' · ', $sub)) ?></span><?php endif ?>
+      <?php if ($ev['meeting'] !== ''): ?><span class="note">Treffpunkt: <?= e($ev['meeting']) ?></span><?php endif ?></span>
+    <?php if (!empty($ev['groups'])): ?><span class="pill">Gruppe <?= e(str_replace(',', ', ', $ev['groups'])) ?></span><?php endif ?>
+  </<?= $link ? 'a' : 'div' ?>>
+<?php
+}
+
 /** Geheimer Schlüssel für cron.php (wird beim ersten Mal erzeugt). */
 function cron_key(): string
 {
