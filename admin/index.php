@@ -66,6 +66,7 @@ layout_head($isHead ? 'Events' : 'Einsätze', admin_nav(), 'index.php');
 <div><p class="eyebrow"><?= e($config['site_name']) ?></p><h1><?= $isHead ? 'Events' : 'Meine Einsätze' ?></h1></div>
 
 <?php new_events_popup($newEvents, 'plan.php'); ?>
+<?php install_card(base_url() . '/admin/', true, false); ?>
 <?php if (leads($me)) push_card(['csrf' => csrf_token()], true); // Push nur für Leiter und Eltern (Simon 05.12.) ?>
 <?php if ($todos): ?>
 <div class="card stack todo">

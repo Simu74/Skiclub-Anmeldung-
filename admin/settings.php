@@ -72,6 +72,7 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
 ?>
 <div><p class="eyebrow"><?= e($me['name']) ?> · <?= e(ROLES[$me['role']]) ?></p><h1>Einstellungen</h1></div>
 
+<?php install_card(base_url() . '/admin/', false, false); ?>
 <?php if (leads($me)) push_card(['csrf' => csrf_token()]); // Push nur für Leiter und Eltern ?>
 <?php if (leads($me)): ?>
 <?php $next = leader_termine((int)$me['id'], date('Y-m-d'), '9999-12-31', 3); ?>

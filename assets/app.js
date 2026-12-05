@@ -188,7 +188,8 @@
       var dismissed = false;
       try { dismissed = localStorage.getItem('pushPromptDismissed') === '1'; } catch (e) {}
       // Die Einladung oben nur zeigen, wenn es etwas zu tun gibt
-      card.hidden = prompt && (dismissed || !(state === 'off' || state === 'home'));
+      // Auf dem iPhone ohne Home-Bildschirm übernimmt der Installations-Assistent die Einladung
+      card.hidden = prompt && (dismissed || !(state === 'off' || (state === 'home' && !document.querySelector('[data-install]'))));
       card.querySelectorAll('[data-state]').forEach(function (el) { el.hidden = el.dataset.state !== state; });
     });
   };
@@ -253,4 +254,51 @@
       navigator.share({ files: [file], title: btn.getAttribute('data-share-title'), text: btn.getAttribute('data-share-text') }).catch(function () {});
     });
   });
+})();
+
+// Installations-Assistent (Home-Bildschirm). Android/Chrome: echter Installieren-Knopf (beforeinstallprompt),
+// iPhone: Schritt-für-Schritt-Anleitung, in WhatsApp & Co.: Hinweis «Im Browser öffnen».
+(function () {
+  var cards = document.querySelectorAll('[data-install]');
+  if (!cards.length) return;
+  var ua = navigator.userAgent;
+  var iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var android = /Android/i.test(ua);
+  var inapp = /WhatsApp|FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|LinkedInApp|; wv\)/i.test(ua);
+  var standalone = navigator.standalone === true || (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches));
+  var deferred = null;
+  var dismissed = false;
+  try { dismissed = localStorage.getItem('installDismissed') === '1'; } catch (e) {}
+  var state = function () {
+    if (standalone) return 'done';
+    if (inapp) return 'inapp';
+    if (iOS) return /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua) ? 'ios-other' : 'ios-safari';
+    if (android) return deferred ? 'android' : 'android-manual';
+    return 'desktop';
+  };
+  var show = function () {
+    var s = state();
+    cards.forEach(function (card) {
+      var prompt = card.dataset.install === 'prompt';
+      card.hidden = prompt ? (dismissed || s === 'done' || s === 'desktop') : false;
+      card.querySelectorAll('[data-istate]').forEach(function (el) {
+        var states = el.dataset.istate.split(' ');
+        el.hidden = states.indexOf(s) < 0;
+      });
+    });
+    document.documentElement.classList.toggle('app-installed', s === 'done');
+  };
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; show(); });
+  window.addEventListener('appinstalled', function () { standalone = true; deferred = null; show(); });
+  document.querySelectorAll('[data-install-go]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (!deferred) return;
+      deferred.prompt();
+      deferred.userChoice.then(function () { deferred = null; show(); });
+    });
+  });
+  document.querySelectorAll('[data-install-dismiss]').forEach(function (b) {
+    b.addEventListener('click', function () { try { localStorage.setItem('installDismissed', '1'); } catch (e) {} dismissed = true; show(); });
+  });
+  show();
 })();
