@@ -669,10 +669,21 @@ function admin_nav(): array
         // Der Admin erstellt und plant keine Events (Simon, 04.12.2026): nur Saisonplanung, Einstellungen, Statistik
         return ['saison.php' => 'Saisonplanung', 'settings.php' => 'Einstellungen', 'stats.php' => 'Statistik'];
     }
-    $nav = ['index.php' => $head ? 'Events' : 'Einsätze', 'plan.php' => 'Plan'];
+    // Leiter: «Plan» öffnet zuerst den eigenen Verfügbarkeits-Kalender (Umschalter zu den Terminen)
+    $nav = ['index.php' => $head ? 'Events' : 'Einsätze', ($head ? 'plan.php' : 'verfuegbar.php') => 'Plan'];
     // Alles, was es nicht direkt im Ablauf Erstellen → Planen → Abschliessen braucht
     $nav['settings.php'] = 'Einstellungen';
     return $nav;
+}
+
+/** Umschalter im Reiter «Plan» der Leiter: Kalender (Verfügbarkeit) und Termine (Einsätze pro Event) */
+function leader_plan_tabs(string $active): void
+{
+    echo '<div class="seg">';
+    foreach (['verfuegbar.php' => '📅 Mein Kalender', 'plan.php' => 'Termine'] as $href => $label) {
+        echo '<a class="segbtn" href="' . $href . '"' . ($active === $href ? ' aria-current="page"' : '') . '>' . $label . '</a>';
+    }
+    echo '</div>';
 }
 
 /**

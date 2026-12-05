@@ -43,7 +43,7 @@ layout_head('Saisonplanung', admin_nav(), 'saison.php');
 
 <section class="card stack">
   <div class="row between"><h2>2. Leiterplanung</h2><span class="pill"><?= $nLeaders ?> Leiter</span></div>
-  <p class="note">Leiterliste führen (erstellen, bearbeiten, löschen), Rollen und Passwörter. Jeder Leiter hat einen persönlichen Kalender-Link, um seine Verfügbarkeit einzutragen (beim Team). Leiterplan als Excel und Gesamtplan.</p>
+  <p class="note">Leiterliste führen (erstellen, bearbeiten, löschen), Rollen und Passwörter. Jeder Leiter trägt seine Verfügbarkeit in der App unter «Plan › Mein Kalender» ein (persönlicher Link beim Team optional). Leiterplan als Excel und Gesamtplan.</p>
   <div class="row">
     <a class="btn small" href="leaders.php">Leiter &amp; Team</a>
   </div>

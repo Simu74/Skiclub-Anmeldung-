@@ -222,10 +222,11 @@ if ($isHead && !$showPast && $events) {
     $sections = [$week, array_values(array_filter($events, fn($e) => $e['date'] > $wTo))];
 }
 
-$heading = $isHead ? 'Leiterplanung' : 'Meine Planung';
-layout_head($heading, admin_nav(), 'plan.php');
+$heading = $isHead ? 'Leiterplanung' : 'Plan';
+layout_head($heading, admin_nav(), $isHead ? 'plan.php' : 'verfuegbar.php');
 ?>
 <div><p class="eyebrow"><?= e($config['site_name']) ?></p><h1><?= $heading ?></h1></div>
+<?php if (!$isHead && $leads) leader_plan_tabs('plan.php'); ?>
 
 <?php if ($isHead): ?>
 <div class="card stack">
@@ -240,10 +241,6 @@ layout_head($heading, admin_nav(), 'plan.php');
 </div>
 
 <?php else: ?>
-<div class="card stack">
-  <p><b>Verfügbarkeit für die Saison:</b> Markiere im Kalender alle Tage, an denen du leiten kannst.</p>
-  <a class="btn ghost small" href="verfuegbar.php">Mein Kalender</a>
-</div>
 <div class="card">
   <p>Trag dich für alle Trainings ein, an denen du leiten kannst. Bis zum Anmeldeschluss des Events kannst du es ändern. Die Hauptleiter planen damit die Gruppen. Was du hier einträgst, steht auch in deinem Kalender und umgekehrt.</p>
   <p class="note">Du bist für <b><?= $mineCount ?></b> <?= $mineCount === 1 ? 'Event' : 'Events' ?> eingetragen.</p>

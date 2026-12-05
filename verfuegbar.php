@@ -70,9 +70,11 @@ $eventsBy = [];
 foreach ($st as $ev) $eventsBy[$ev['date']][] = $ev;
 
 $start = max(strtotime($from), strtotime(date('Y-m-01')));
-layout_head('Verfügbarkeit', $viaLogin ? admin_nav() : [], 'plan.php');
+layout_head('Verfügbarkeit', $viaLogin ? admin_nav() : [], has_role($leader, 'hauptleiter') ? 'plan.php' : 'verfuegbar.php');
 ?>
-<div><p class="eyebrow"><?= e($config['site_name']) ?> · <?= e($leader['name']) ?></p><h1>Wann kann ich leiten?</h1>
+<div><p class="eyebrow"><?= e($config['site_name']) ?> · <?= e($leader['name']) ?></p><h1><?= $viaLogin && leads($leader) ? 'Plan' : 'Wann kann ich leiten?' ?></h1></div>
+<?php if ($viaLogin && leads($leader)) leader_plan_tabs('verfuegbar.php'); ?>
+<div><?php if ($viaLogin && leads($leader)): ?><h2>Wann kann ich leiten?</h2><?php endif ?>
   <p class="note">Tippe alle Tage an, an denen du verfügbar bist (✕), dann unten speichern. Tage mit Training oder Rennen sind markiert. Du kannst jederzeit nachtragen oder ändern. Deine Tage werden automatisch in den Leiterplan der Events übernommen (bis zum Anmeldeschluss).</p></div>
 
 <form method="post" class="stack"><?= csrf_field() ?>

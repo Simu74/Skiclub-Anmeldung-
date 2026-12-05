@@ -80,8 +80,7 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
 </div>
 <div class="card stack">
   <h3>Meine Verfügbarkeit</h3>
-  <p class="note">Im Kalender alle Tage markieren, an denen du leiten kannst. Den persönlichen Link kannst du auch ohne Login öffnen.</p>
-  <a class="btn" href="verfuegbar.php">Kalender öffnen</a>
+  <p class="note">Deinen Kalender findest du unter <a href="verfuegbar.php">Plan</a>. Mit diesem persönlichen Link geht er auch ohne Login (freiwillig).</p>
   <div class="row"><input type="text" id="callink" value="<?= e(leader_cal_link($me)) ?>" readonly class="linkfield" aria-label="Persönlicher Kalender-Link">
     <button type="button" class="btn ghost small" data-copy="callink">Link kopieren</button></div>
 </div>

@@ -115,9 +115,9 @@ layout_head('Team', admin_nav(), settings_home()[0]);
     $cnt = array_column($pdo->query("SELECT leader_id, COUNT(*) AS n FROM leader_dates WHERE date >= date('now', 'localtime') GROUP BY leader_id")->fetchAll(), 'n', 'leader_id'); ?>
 <div class="card stack">
   <h3>Verfügbarkeits-Kalender</h3>
-  <p class="note">Jeder Leiter markiert in seinem Kalender die Tage, an denen er leiten kann (ohne Login, persönlicher Link). Bei der Planung stehen dann zuerst die verfügbaren Leiter zur Auswahl.</p>
+  <p class="note">Jeder Leiter markiert in der App unter <b>Plan › Mein Kalender</b> die Tage, an denen er leiten kann. Bei der Planung stehen dann zuerst die verfügbaren Leiter zur Auswahl. Den persönlichen Link (ohne Login) braucht es nur noch als Erinnerung oder für Leiter ohne Login.</p>
   <?php foreach ($byRole['leiter'] as $l): $link = leader_cal_link($l);
-      $msg = "Hallo {$l['name']}! Bitte trag in deinem Kalender ein, an welchen Tagen du in dieser Saison leiten kannst. Du kannst es jederzeit ergänzen:\n$link"; ?>
+      $msg = "Hallo {$l['name']}! Bitte trag in der App unter Plan › Mein Kalender ein, an welchen Tagen du in dieser Saison leiten kannst. Oder direkt hier:\n$link"; ?>
     <p class="row between"><span><b><?= e($l['name']) ?></b> <span class="note">· <?= (int)($cnt[$l['id']] ?? 0) ?> Tage verfügbar</span></span>
       <span class="row tight">
         <?php if ($l['phone'] !== ''): ?><a class="linkbtn" target="_blank" rel="noopener" href="<?= e(wa_link($msg, $l['phone'])) ?>">per WhatsApp</a><?php endif ?>
