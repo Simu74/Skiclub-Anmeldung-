@@ -40,13 +40,16 @@ switch ($in['action'] ?? '') {
         $st->execute([(string)($sub['endpoint'] ?? ''), $parent ? $parent['id'] : $leader['id']]);
         $row = $st->fetch();
         if (!$row) $out(['ok' => false, 'error' => 'Mitteilungen sind auf diesem Gerät nicht eingeschaltet.']);
+        $open = $parent ? family_open_count((int)$parent['family_id']) : 0;
         $n = push_send([[$row, [
             'title' => 'Mitteilungen funktionieren 👍',
-            'body'  => 'So melden wir neue Trainings und Rennen.',
+            'body'  => $parent
+                ? ($open ? "Offene Anmeldungen: $open. Diese Zahl steht jetzt auf dem Logo." : 'Alles beantwortet, darum zeigt das Logo im Moment keine Zahl.')
+                : 'So melden wir neue Events und deine Gruppen.',
             'url'   => $parent ? base_url() . '/?f=' . $parent['token'] : base_url() . '/admin/',
-            'badge' => $parent ? family_open_count((int)$parent['family_id']) : 0,
+            'badge' => $open,
             'tag'   => 'test',
         ]]]);
-        $out(['ok' => $n === 1, 'error' => $n === 1 ? null : 'Senden hat nicht geklappt. Bitte später nochmals versuchen.']);
+        $out(['ok' => $n === 1, 'open' => $open, 'error' => $n === 1 ? null : 'Senden hat nicht geklappt. Bitte später nochmals versuchen.']);
 }
 $out(['ok' => false, 'error' => 'Unbekannte Aktion'], 400);

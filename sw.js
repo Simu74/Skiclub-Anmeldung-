@@ -5,16 +5,21 @@ self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim(
 self.addEventListener('push', function (e) {
   var d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
-  var jobs = [self.registration.showNotification(d.title || 'Anmeldungsportal', {
-    body: d.body || '',
-    icon: 'icon.php?s=192',
-    tag: d.tag || undefined,
-    data: { url: d.url || './' }
-  })];
-  if (typeof d.badge === 'number' && self.navigator && self.navigator.setAppBadge) {
-    jobs.push(d.badge > 0 ? self.navigator.setAppBadge(d.badge) : self.navigator.clearAppBadge());
+  // Zuerst die Zahl auf dem Logo (iOS 16.4+, Android je nach Launcher), dann die Meldung.
+  // Fehler beim einen dürfen das andere nicht verhindern.
+  var badge = Promise.resolve();
+  var nav = self.navigator;
+  if (typeof d.badge === 'number' && nav && 'setAppBadge' in nav) {
+    try { badge = (d.badge > 0 ? nav.setAppBadge(d.badge) : nav.clearAppBadge()).catch(function () {}); } catch (err) {}
   }
-  e.waitUntil(Promise.all(jobs).catch(function () {}));
+  e.waitUntil(badge.then(function () {
+    return self.registration.showNotification(d.title || 'Anmeldungsportal', {
+      body: d.body || '',
+      icon: 'icon.php?s=192',
+      tag: d.tag || undefined,
+      data: { url: d.url || './' }
+    });
+  }));
 });
 
 self.addEventListener('notificationclick', function (e) {
