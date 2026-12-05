@@ -335,6 +335,7 @@ foreach ($secEvents as $ev):
     <a class="segbtn" href="<?= $eu ?>whatsapp">Kommunikation</a>
     <a class="segbtn" href="<?= $eu ?>praesenz">Präsenz</a>
     <a class="segbtn" href="<?= $eu ?>abschluss">Abschluss</a>
+    <?php if (is_race($ev)): ?><a class="segbtn race" href="<?= $eu ?>anmeldungen#meldung">📋 Meldung an Veranstalter</a><?php endif ?>
   </div>
   <?php endif ?>
   <?php if ($isHead && $ev['status'] !== 'cancelled'): $freeNames = array_values(array_intersect_key($leaderName, array_diff_key($availBy[$ev['date']] ?? [], $yes))); ?>
@@ -401,7 +402,7 @@ foreach ($secEvents as $ev):
 endforeach ?>
 <?php if (!$events && $isHead && $pf['zeit'] !== 'saison' && !plan_filter_active($pf)): ?>
   <div class="card stack"><p><?= $pf['zeit'] === 'naechste' ? 'Nächste Woche' : 'Diese Woche' ?> sind keine Events geplant.</p>
-    <div class="btnrow"><?php if ($pf['zeit'] === 'woche'): ?><a class="btn ghost" href="plan.php?zeit=naechste">Nächste Woche</a><?php endif ?><a class="btn ghost" href="plan.php?zeit=saison">Ganze Saison</a></div></div>
+    <div class="btnrow"><?php if ($pf['zeit'] === 'woche'): ?><a class="btn ghost" href="plan.php?zeit=naechste">Nächste Woche</a><?php endif ?><a class="btn ghost" href="plan.php?filter=1">🔍 Eigener Filter</a></div></div>
 <?php elseif (!$events): ?><div class="card"><p><?= $isHead ? (plan_filter_active($pf) ? 'Keine Events für diesen Filter.' : 'Noch keine Events. Erstelle unter <a href="index.php">Events</a> mehrere Termine als Serie.') : 'Noch keine Events geplant.' ?></p></div><?php endif ?>
 <?php if (!$isHead): ?><p class="note"><a href="?alle=<?= $showPast ? '0' : '1' ?>"><?= $showPast ? 'Nur kommende Events zeigen' : 'Ganze Saison zeigen (auch vergangene)' ?></a></p><?php endif ?>
 <?php layout_foot();

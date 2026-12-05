@@ -314,7 +314,22 @@ h2.month .note { font-weight: 400; font-size: 15px; }
 .termin.race .chips { margin-top: 6px; }
 
 /* Familien: Kind bearbeiten (Swiss-Ski-Nummer, Geschlecht) */
+.kidbox { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; background: var(--bg); }
+.kidbox > summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 11px 0; cursor: pointer; font-weight: 700; color: var(--accent); list-style: none; }
+.kidbox > summary::-webkit-details-marker { display: none; }
+.kidbox[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.formgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; padding-bottom: 12px; }
+.formgrid > label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 15px; min-width: 0; }
+.formgrid > label.switch { flex-direction: row; font-weight: 400; background: var(--surface); }
+.formgrid .full { grid-column: 1 / -1; }
+.formgrid input, .formgrid select { width: 100%; }
 .kidedit { padding: 12px 0 4px; border-top: 1px solid var(--line); gap: 8px; }
 .kidedit .row.nowrap { align-items: flex-end; }
 .kidfield { align-self: stretch; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); font-weight: 600; }
 .kidfield select { width: auto; }
+
+/* Einstellungen: Mein Konto */
+details.pwbox > summary { list-style: none; }
+details.pwbox[open] > summary { margin-bottom: 10px; }
+.planfilter .filterbox { border-top: 1px solid var(--line); padding-top: 12px; }
+.segbtn.race { border-color: var(--flag); color: var(--flag); }

@@ -280,7 +280,34 @@ layout_head($isAdmin ? 'Familien' : 'Kinder einstufen', admin_nav(), settings_ho
       <?php endif ?>
     </form>
     <?php endif ?>
+    <?php if ($isAdmin): $kid = (int)$k['id']; $miss = $k['active'] && ($k['swiss_ski_nr'] === '' || $k['gender'] === ''); ?>
+    <details class="kidbox">
+      <summary><span>✏️ Daten von <?= e($k['first_name']) ?> bearbeiten</span><?php if ($miss): ?><span class="pill draft">Swiss-Ski <?= $k['swiss_ski_nr'] === '' ? 'Nr.' : '' ?><?= $k['swiss_ski_nr'] === '' && $k['gender'] === '' ? ' / ' : '' ?><?= $k['gender'] === '' ? 'Geschlecht' : '' ?> fehlt</span><?php endif ?></summary>
+      <form method="post" class="formgrid"><?= csrf_field() ?><input type="hidden" name="action" value="edit_kid"><input type="hidden" name="kid_id" value="<?= $kid ?>"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>"><input type="hidden" name="skill" value="<?= (int)$k['skill'] ?>">
+        <label>Vorname<input type="text" name="first_name" value="<?= e($k['first_name']) ?>" required></label>
+        <label>Jahrgang<input type="number" name="birth_year" value="<?= (int)$k['birth_year'] ?>" min="1990" max="<?= date('Y') ?>" required></label>
+        <label class="full">Nachname <span class="note">nur falls nicht «<?= e($f['name']) ?>»</span><input type="text" name="last_name" value="<?= e($k['last_name']) ?>"></label>
+        <label>Swiss-Ski-Nummer<input type="text" name="swiss_ski_nr" value="<?= e($k['swiss_ski_nr']) ?>" inputmode="numeric" maxlength="20" placeholder="z.B. 512345"></label>
+        <label>Geschlecht<select name="gender"><option value="">–</option><option value="m" <?= $k['gender'] === 'm' ? 'selected' : '' ?>>männlich (m)</option><option value="w" <?= $k['gender'] === 'w' ? 'selected' : '' ?>>weiblich (w)</option></select></label>
+        <label class="switch full"><span>Aktiv <span class="note">(inaktive Kinder erscheinen nicht mehr bei Anmeldungen)</span></span><input type="checkbox" name="active" value="1" <?= $k['active'] ? 'checked' : '' ?>></label>
+        <button class="btn full">Speichern</button>
+      </form>
+    </details>
+    <?php endif ?>
   <?php endforeach ?>
+  <?php if ($isAdmin): ?>
+  <details class="kidbox">
+    <summary><span>➕ Kind hinzufügen</span></summary>
+    <form method="post" class="formgrid"><?= csrf_field() ?><input type="hidden" name="action" value="add_kid"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
+      <label>Vorname<input type="text" name="first_name" required></label>
+      <label>Jahrgang<input type="number" name="birth_year" min="1990" max="<?= date('Y') ?>" required></label>
+      <label>Stufe<select name="skill"><?php foreach (skills() as $sv => $sl): ?><option value="<?= $sv ?>"><?= e($sl) ?></option><?php endforeach ?></select></label>
+      <label>Geschlecht<select name="gender"><option value="">–</option><option value="m">männlich (m)</option><option value="w">weiblich (w)</option></select></label>
+      <label class="full">Swiss-Ski-Nummer<input type="text" name="swiss_ski_nr" inputmode="numeric" maxlength="20"></label>
+      <button class="btn full">Kind hinzufügen</button>
+    </form>
+  </details>
+  <?php endif ?>
 
   <?php foreach ($fps as $p): $link = parent_link($p); $pid = (int)$p['id']; ?>
   <div class="parent stack">
@@ -317,7 +344,7 @@ layout_head($isAdmin ? 'Familien' : 'Kinder einstufen', admin_nav(), settings_ho
   </details>
   <?php endif ?>
   <?php if ($isAdmin): ?>
-  <details><summary class="note">Bearbeiten, Swiss-Ski-Nummer, Kind hinzufügen, löschen</summary>
+  <details><summary class="note">Familie bearbeiten (Name, Elternteile, verknüpfen, löschen)</summary>
     <div class="stack">
       <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="edit_family"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
         <label for="fn-<?= (int)$f['id'] ?>">Familienname</label><input type="text" id="fn-<?= (int)$f['id'] ?>" name="name" value="<?= e($f['name']) ?>">
@@ -347,30 +374,7 @@ layout_head($isAdmin ? 'Familien' : 'Kinder einstufen', admin_nav(), settings_ho
         <button class="btn ghost small">+ Elternteil</button></form>
       <?php endif ?>
 
-      <?php foreach ($kidsBy[$f['id']] ?? [] as $k): $kid = (int)$k['id']; ?>
-      <form method="post" class="kidedit stack"><?= csrf_field() ?><input type="hidden" name="action" value="edit_kid"><input type="hidden" name="kid_id" value="<?= $kid ?>"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
-        <p class="eyebrow">Kind: <?= e($k['first_name']) ?></p>
-        <div class="row nowrap">
-          <input type="text" name="first_name" value="<?= e($k['first_name']) ?>" aria-label="Vorname" class="grow">
-          <input type="number" name="birth_year" value="<?= (int)$k['birth_year'] ?>" aria-label="Jahrgang" class="year">
-        </div>
-        <input type="text" name="last_name" value="<?= e($k['last_name']) ?>" placeholder="Nachname, nur falls nicht «<?= e($f['name']) ?>»" aria-label="Nachname (falls anders als Familienname)">
-        <label class="kidfield">Swiss-Ski-Nummer<input type="text" name="swiss_ski_nr" value="<?= e($k['swiss_ski_nr']) ?>" inputmode="numeric" maxlength="20" placeholder="z.B. 512345"></label>
-        <div class="row nowrap">
-          <label class="kidfield">Geschlecht<select name="gender"><option value="">–</option><option value="m" <?= $k['gender'] === 'm' ? 'selected' : '' ?>>m</option><option value="w" <?= $k['gender'] === 'w' ? 'selected' : '' ?>>w</option></select></label>
-          <input type="hidden" name="skill" value="<?= (int)$k['skill'] ?>">
-          <label class="row tight"><input type="checkbox" name="active" value="1" <?= $k['active'] ? 'checked' : '' ?>> aktiv</label>
-          <button class="btn ghost small grow">Speichern</button>
-        </div></form>
-      <?php endforeach ?>
 
-      <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="action" value="add_kid"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
-        <input type="text" name="first_name" placeholder="Vorname" aria-label="Vorname neues Kind" class="grow" required>
-        <input type="number" name="birth_year" placeholder="Jahrgang" aria-label="Jahrgang" class="year" required>
-        <select name="skill" aria-label="Stufe"><?php foreach (skills() as $sv => $sl): ?><option value="<?= $sv ?>"><?= e($sl) ?></option><?php endforeach ?></select>
-        <select name="gender" aria-label="Geschlecht"><option value="">m/w</option><option value="m">m</option><option value="w">w</option></select>
-        <input type="text" name="swiss_ski_nr" placeholder="Swiss-Ski-Nr." aria-label="Swiss-Ski-Nummer" inputmode="numeric" maxlength="20" class="year">
-        <button class="btn ghost small">+ Kind</button></form>
 
       <?php if (count($families) > 1): ?>
       <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="merge_family"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">

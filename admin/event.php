@@ -310,6 +310,33 @@ layout_head($ev['title'], admin_nav(), $home[2]);
 </div>
 
 <?php if ($tab === 'anmeldungen'): ?>
+  <?php if ($isHead && is_race($ev)):
+      $forms = race_forms();
+      $entries = race_entries($id);
+      $missing = array_filter($entries, fn($k) => trim($k['swiss_ski_nr']) === '' || $k['gender'] === '');
+      $selForm = $ev['race_form_id'] === null ? (int)($forms[0]['id'] ?? 0) : (int)$ev['race_form_id'];
+      $finfo = $selForm && is_file(race_form_file($selForm)) ? race_form_analyze(race_form_file($selForm)) : null; ?>
+  <div class="card stack" id="meldung">
+    <h3>📋 Meldung an den Veranstalter</h3>
+    <p class="note">Excel-Datei mit allen <?= count($entries) ?> angemeldeten Kindern (Swiss-Ski-Nummer, Name, Vorname, Jahrgang, Geschlecht, Klub)<?= $forms ? ', im Formular des Veranstalters' : '' ?>.</p>
+    <?php if ($missing): ?>
+      <p class="warnline">Bei <?= count($missing) ?> <?= count($missing) === 1 ? 'Kind fehlt' : 'Kindern fehlen' ?> Swiss-Ski-Nummer oder Geschlecht: <?= e(implode(', ', array_map(fn($k) => $k['first_name'] . ' ' . $k['family_name'], $missing))) ?>.
+        <?php if (has_role($me, 'admin')): ?><a href="families.php">Bei den Familien ergänzen</a><?php else: ?>Der Admin ergänzt sie bei den Familien.<?php endif ?></p>
+    <?php endif ?>
+    <form method="get" class="stack"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="meldung" value="1">
+      <?php if ($forms): ?>
+      <label for="rf">Meldeformular</label>
+      <select id="rf" name="form"><?php foreach ($forms as $f): ?><option value="<?= (int)$f['id'] ?>" <?= $selForm === (int)$f['id'] ? 'selected' : '' ?>><?= e($f['name']) ?></option><?php endforeach ?><option value="0" <?= $selForm === 0 ? 'selected' : '' ?>>Einfache Meldeliste (ohne Formular)</option></select>
+      <?php endif ?>
+      <button class="btn" <?= $entries ? '' : 'disabled' ?>>📥 Excel herunterladen</button>
+    </form>
+    <?php if ($finfo && $finfo['ok']): ?>
+      <?php if (count($entries) > count($finfo['rows'])): ?><p class="warnline">Im Formular hat es nur <?= count($finfo['rows']) ?> Zeilen. Die restlichen Kinder bitte von Hand nachtragen.</p><?php endif ?>
+      <?php if ($finfo['email'] !== ''): ?><p class="note">Senden an: <a href="mailto:<?= e($finfo['email']) ?>?subject=<?= rawurlencode('Meldung ' . club_name() . ': ' . $ev['title'] . ' ' . fmt_date($ev['date'])) ?>"><?= e($finfo['email']) ?></a> (Datei im Mail anhängen)</p><?php endif ?>
+    <?php endif ?>
+    <?php if (!$forms): ?><p class="note"><?= has_role($me, 'admin') ? 'Tipp: Unter <a href="meldeformulare.php">Meldeformulare</a> kannst du das Excel-Formular des Veranstalters hochladen. Dann wird es direkt ausgefüllt.' : 'Hat der Veranstalter ein eigenes Excel-Formular? Der Admin kann es unter «Saisonplanung» hochladen, dann wird es direkt ausgefüllt.' ?></p><?php endif ?>
+  </div>
+  <?php endif ?>
   <div class="card">
     <h3>Angemeldet: <?= count($kidsIn) ?> Kinder</h3>
     <?php foreach ($kidsIn as $k): ?>
@@ -344,33 +371,6 @@ layout_head($ev['title'], admin_nav(), $home[2]);
     </details>
     <?php endif; endif ?>
   </div>
-  <?php if ($isHead && is_race($ev)):
-      $forms = race_forms();
-      $entries = race_entries($id);
-      $missing = array_filter($entries, fn($k) => trim($k['swiss_ski_nr']) === '' || $k['gender'] === '');
-      $selForm = $ev['race_form_id'] === null ? (int)($forms[0]['id'] ?? 0) : (int)$ev['race_form_id'];
-      $finfo = $selForm && is_file(race_form_file($selForm)) ? race_form_analyze(race_form_file($selForm)) : null; ?>
-  <div class="card stack" id="meldung">
-    <h3>📋 Meldung an den Veranstalter</h3>
-    <p class="note">Excel-Datei mit allen <?= count($entries) ?> angemeldeten Kindern (Swiss-Ski-Nummer, Name, Vorname, Jahrgang, Geschlecht, Klub)<?= $forms ? ', im Formular des Veranstalters' : '' ?>.</p>
-    <?php if ($missing): ?>
-      <p class="warnline">Bei <?= count($missing) ?> <?= count($missing) === 1 ? 'Kind fehlt' : 'Kindern fehlen' ?> Swiss-Ski-Nummer oder Geschlecht: <?= e(implode(', ', array_map(fn($k) => $k['first_name'] . ' ' . $k['family_name'], $missing))) ?>.
-        <?php if (has_role($me, 'admin')): ?><a href="families.php">Bei den Familien ergänzen</a><?php else: ?>Der Admin ergänzt sie bei den Familien.<?php endif ?></p>
-    <?php endif ?>
-    <form method="get" class="stack"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="meldung" value="1">
-      <?php if ($forms): ?>
-      <label for="rf">Meldeformular</label>
-      <select id="rf" name="form"><?php foreach ($forms as $f): ?><option value="<?= (int)$f['id'] ?>" <?= $selForm === (int)$f['id'] ? 'selected' : '' ?>><?= e($f['name']) ?></option><?php endforeach ?><option value="0" <?= $selForm === 0 ? 'selected' : '' ?>>Einfache Meldeliste (ohne Formular)</option></select>
-      <?php endif ?>
-      <button class="btn" <?= $entries ? '' : 'disabled' ?>>📥 Excel herunterladen</button>
-    </form>
-    <?php if ($finfo && $finfo['ok']): ?>
-      <?php if (count($entries) > count($finfo['rows'])): ?><p class="warnline">Im Formular hat es nur <?= count($finfo['rows']) ?> Zeilen. Die restlichen Kinder bitte von Hand nachtragen.</p><?php endif ?>
-      <?php if ($finfo['email'] !== ''): ?><p class="note">Senden an: <a href="mailto:<?= e($finfo['email']) ?>?subject=<?= rawurlencode('Meldung ' . club_name() . ': ' . $ev['title'] . ' ' . fmt_date($ev['date'])) ?>"><?= e($finfo['email']) ?></a> (Datei im Mail anhängen)</p><?php endif ?>
-    <?php endif ?>
-    <?php if (!$forms): ?><p class="note"><?= has_role($me, 'admin') ? 'Tipp: Unter <a href="meldeformulare.php">Meldeformulare</a> kannst du das Excel-Formular des Veranstalters hochladen. Dann wird es direkt ausgefüllt.' : 'Hat der Veranstalter ein eigenes Excel-Formular? Der Admin kann es unter «Saisonplanung» hochladen, dann wird es direkt ausgefüllt.' ?></p><?php endif ?>
-  </div>
-  <?php endif ?>
   <?php if ($notes): ?><div class="card"><h3>Bemerkungen der Eltern</h3>
     <?php foreach ($notes as $n): ?><p><b><?= e($n['first_name']) ?>:</b> <?= e($n['note']) ?></p><?php endforeach ?></div><?php endif ?>
   <div class="card"><h3>Abgemeldet: <?= count($kidsOut) ?></h3>
