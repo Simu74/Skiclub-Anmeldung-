@@ -315,3 +315,97 @@ function available_by_date(array $dates): array
     foreach ($st as $r) $out[$r['date']][(int)$r['leader_id']] = true;
     return $out;
 }
+
+// ---------- Kalender und Leiterplan abgleichen
+// Der Verfügbarkeits-Kalender (leader_dates) und der Leiterplan pro Event (leader_availability) sind eine Sache:
+// Wer einen Tag im Kalender markiert, ist für die Events an diesem Tag eingetragen (sofern noch keine Antwort
+// vorliegt und der Anmeldeschluss nicht vorbei ist). Wer sich im Leiterplan einträgt, ist an dem Tag verfügbar.
+
+/** Events eines Tages, deren Leiterplan noch offen ist (nicht abgesagt, Anmeldeschluss nicht vorbei) */
+function plan_open_events(string $date): array
+{
+    $st = db()->prepare("SELECT * FROM events WHERE date = ? AND status <> 'cancelled' ORDER BY time_text, id");
+    $st->execute([$date]);
+    return array_values(array_filter($st->fetchAll(), fn($e) => !deadline_passed($e)));
+}
+
+/** Kalender → Leiterplan für einen Leiter und Tag */
+function sync_leader_day(int $leaderId, string $date, bool $available): void
+{
+    $pdo = db();
+    $role = $pdo->prepare('SELECT role FROM leaders WHERE id = ?');
+    $role->execute([$leaderId]);
+    if ($role->fetchColumn() !== 'leiter') return;
+    $get = $pdo->prepare('SELECT status FROM leader_availability WHERE event_id = ? AND leader_id = ?');
+    foreach (plan_open_events($date) as $ev) {
+        $get->execute([$ev['id'], $leaderId]);
+        $cur = $get->fetchColumn();
+        if ($available && $cur === false && !leader_busy((int)$ev['id'], $leaderId)) {
+            $pdo->prepare("INSERT INTO leader_availability (event_id, leader_id, status) VALUES (?, ?, 'yes')")->execute([$ev['id'], $leaderId]);
+        } elseif (!$available && $cur === 'yes') {
+            // Nicht mehr verfügbar: Eintrag entfernen, aber nicht, wenn er schon eine Gruppe leitet
+            $g = $pdo->prepare('SELECT 1 FROM group_leaders WHERE event_id = ? AND leader_id = ?');
+            $g->execute([$ev['id'], $leaderId]);
+            if (!$g->fetchColumn()) {
+                $pdo->prepare('DELETE FROM leader_availability WHERE event_id = ? AND leader_id = ?')->execute([$ev['id'], $leaderId]);
+            }
+        }
+    }
+}
+
+/** Leiterplan → Kalender: nach «Ich leite» / «Kann nicht» / Streichen */
+function sync_plan_to_calendar(int $eventId, int $leaderId): void
+{
+    $pdo = db();
+    $st = $pdo->prepare('SELECT date FROM events WHERE id = ?');
+    $st->execute([$eventId]);
+    $date = $st->fetchColumn();
+    if (!$date) return;
+    $st = $pdo->prepare("SELECT COUNT(*) FROM leader_availability a JOIN events e ON e.id = a.event_id
+        WHERE a.leader_id = ? AND e.date = ? AND a.status = 'yes' AND e.status <> 'cancelled'");
+    $st->execute([$leaderId, $date]);
+    if ((int)$st->fetchColumn() > 0) {
+        $pdo->prepare('INSERT OR IGNORE INTO leader_dates (leader_id, date) VALUES (?, ?)')->execute([$leaderId, $date]);
+    } else {
+        $st = $pdo->prepare("SELECT COUNT(*) FROM leader_availability a JOIN events e ON e.id = a.event_id
+            WHERE a.leader_id = ? AND e.date = ? AND a.status = 'no'");
+        $st->execute([$leaderId, $date]);
+        if ((int)$st->fetchColumn() > 0) {
+            $pdo->prepare('DELETE FROM leader_dates WHERE leader_id = ? AND date = ?')->execute([$leaderId, $date]);
+        }
+    }
+}
+
+/** Neues oder verschobenes Event: Leiter, die an dem Tag im Kalender verfügbar sind, eintragen */
+function sync_event_from_calendar(int $eventId): void
+{
+    $pdo = db();
+    $st = $pdo->prepare('SELECT * FROM events WHERE id = ?');
+    $st->execute([$eventId]);
+    $ev = $st->fetch();
+    if (!$ev || $ev['status'] === 'cancelled' || deadline_passed($ev)) return;
+    $st = $pdo->prepare("SELECT d.leader_id FROM leader_dates d JOIN leaders l ON l.id = d.leader_id
+        WHERE d.date = ? AND l.role = 'leiter'
+        AND NOT EXISTS (SELECT 1 FROM leader_availability a WHERE a.event_id = ? AND a.leader_id = d.leader_id)");
+    $st->execute([$ev['date'], $eventId]);
+    $ins = $pdo->prepare("INSERT INTO leader_availability (event_id, leader_id, status) VALUES (?, ?, 'yes')");
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $lid) {
+        if (!leader_busy($eventId, (int)$lid)) $ins->execute([$eventId, (int)$lid]);
+    }
+}
+
+/** Einmalig: bisherige Einträge aus Kalender und Leiterplan zusammenführen (Update auf 2.0.0-rc.3) */
+function calendar_sync_once(): void
+{
+    if (setting('cal_sync') !== '') return;
+    $pdo = db();
+    set_setting('cal_sync', date('Y-m-d H:i'));
+    // Leiterplan → Kalender (kommende Events)
+    $pdo->exec("INSERT OR IGNORE INTO leader_dates (leader_id, date)
+        SELECT a.leader_id, e.date FROM leader_availability a JOIN events e ON e.id = a.event_id JOIN leaders l ON l.id = a.leader_id
+        WHERE a.status = 'yes' AND l.role = 'leiter' AND e.status <> 'cancelled' AND e.date >= date('now', 'localtime')");
+    // Kalender → Leiterplan (kommende Events mit offenem Anmeldeschluss)
+    foreach ($pdo->query("SELECT id FROM events WHERE status <> 'cancelled' AND date >= date('now', 'localtime') ORDER BY date, time_text, id")->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        sync_event_from_calendar((int)$id);
+    }
+}

@@ -31,6 +31,7 @@ if (is_post()) {
         $ev['type'] = $cats[$t['category_id']]['kind'] ?? 'off';
         $cols = array_keys($ev);
         $pdo->prepare('INSERT INTO events (' . implode(',', $cols) . ') VALUES (:' . implode(', :', $cols) . ')')->execute($ev);
+        sync_event_from_calendar((int)$pdo->lastInsertId());
         $n++;
     }
     flash($n ? "$n Entwürfe erstellt. Die Leiter können sich jetzt eintragen." : 'Keine neuen Daten, diese Events gibt es schon.');

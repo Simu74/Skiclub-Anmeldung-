@@ -30,6 +30,7 @@ if (!$leader) {
     exit;
 }
 $self = 'verfuegbar.php' . ($viaLogin ? '' : '?t=' . $token);
+calendar_sync_once();
 
 // Saison: Oktober bis April
 $season = season_year();
@@ -43,9 +44,18 @@ if (is_post()) {
     $pdo->beginTransaction();
     $del = $pdo->prepare('DELETE FROM leader_dates WHERE leader_id = ? AND date = ?');
     $ins = $pdo->prepare('INSERT OR IGNORE INTO leader_dates (leader_id, date) VALUES (?, ?)');
+    $had = $pdo->prepare('SELECT 1 FROM leader_dates WHERE leader_id = ? AND date = ?');
+    $changed = [];
     foreach ($shown as $d) {
-        isset($yes[$d]) ? $ins->execute([$leader['id'], $d]) : $del->execute([$leader['id'], $d]);
+        $had->execute([$leader['id'], $d]);
+        $was = (bool)$had->fetchColumn();
+        $now = isset($yes[$d]);
+        if ($was === $now) continue;
+        $now ? $ins->execute([$leader['id'], $d]) : $del->execute([$leader['id'], $d]);
+        $changed[$d] = $now;
     }
+    // Leiterplan der Events an diesen Tagen nachführen
+    foreach ($changed as $d => $now) sync_leader_day((int)$leader['id'], $d, $now);
     $pdo->commit();
     flash('Verfügbarkeit gespeichert. Danke!');
     redirect($self);
@@ -63,7 +73,7 @@ $start = max(strtotime($from), strtotime(date('Y-m-01')));
 layout_head('Verfügbarkeit', $viaLogin ? admin_nav() : [], 'plan.php');
 ?>
 <div><p class="eyebrow"><?= e($config['site_name']) ?> · <?= e($leader['name']) ?></p><h1>Wann kann ich leiten?</h1>
-  <p class="note">Tippe alle Tage an, an denen du verfügbar bist (✕), dann unten speichern. Tage mit Training oder Rennen sind markiert. Du kannst jederzeit nachtragen oder ändern.</p></div>
+  <p class="note">Tippe alle Tage an, an denen du verfügbar bist (✕), dann unten speichern. Tage mit Training oder Rennen sind markiert. Du kannst jederzeit nachtragen oder ändern. Deine Tage werden automatisch in den Leiterplan der Events übernommen (bis zum Anmeldeschluss).</p></div>
 
 <form method="post" class="stack"><?= csrf_field() ?>
 <?php for ($m = $start; $m <= strtotime($to); $m = strtotime('+1 month', $m)):

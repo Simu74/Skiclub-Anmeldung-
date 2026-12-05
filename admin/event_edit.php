@@ -67,6 +67,8 @@ if (is_post()) {
             $pdo->prepare('INSERT INTO events (' . implode(',', $cols) . ') VALUES (:' . implode(', :', $cols) . ')')->execute($data);
             $id = (int)$pdo->lastInsertId();
         }
+        // Leiter, die an diesem Tag im Kalender verfügbar sind, in den Leiterplan übernehmen
+        sync_event_from_calendar($id);
         if (!empty($_POST['publish'])) {
             publish_event($id);
             flash('Gespeichert und freigegeben. Die Einladung für WhatsApp ist bereit.');

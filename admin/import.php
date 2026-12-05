@@ -219,6 +219,7 @@ function import_plan(array $rows, bool $apply): array
                 if ($apply) $pdo->prepare('INSERT INTO leader_availability (event_id, leader_id, status) VALUES (?, ?, ?)
                     ON CONFLICT (event_id, leader_id) DO UPDATE SET status = excluded.status')->execute([$eid, $l['id'], $want]);
             }
+            if ($apply) sync_plan_to_calendar($eid, (int)$l['id']);
         }
         if ($cNeed !== null) {
             $v = trim((string)($r[$cNeed] ?? ''));
