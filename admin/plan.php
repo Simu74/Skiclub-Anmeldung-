@@ -12,6 +12,7 @@ $leads = leads($me);
 $pdo = db();
 $showPast = !empty($_GET['alle']);
 $back = 'plan.php' . ($showPast ? '?alle=1' : '');
+calendar_sync_once();
 
 /** Gibt eine Fehlermeldung zurück, wenn der Leiter zur selben Zeit schon eingeteilt ist. */
 function set_plan(int $eventId, int $leaderId, string $status): ?string
@@ -27,6 +28,7 @@ function set_plan(int $eventId, int $leaderId, string $status): ?string
         $pdo->prepare('INSERT INTO leader_availability (event_id, leader_id, status) VALUES (?, ?, ?)
             ON CONFLICT (event_id, leader_id) DO UPDATE SET status = excluded.status')->execute([$eventId, $leaderId, $status]);
     }
+    sync_plan_to_calendar($eventId, $leaderId);
     return null;
 }
 
@@ -243,7 +245,7 @@ layout_head($heading, admin_nav(), 'plan.php');
   <a class="btn ghost small" href="verfuegbar.php">Mein Kalender</a>
 </div>
 <div class="card">
-  <p>Trag dich für alle Trainings ein, an denen du leiten kannst. Bis zum Anmeldeschluss des Events kannst du es ändern. Die Hauptleiter planen damit die Gruppen.</p>
+  <p>Trag dich für alle Trainings ein, an denen du leiten kannst. Bis zum Anmeldeschluss des Events kannst du es ändern. Die Hauptleiter planen damit die Gruppen. Was du hier einträgst, steht auch in deinem Kalender und umgekehrt.</p>
   <p class="note">Du bist für <b><?= $mineCount ?></b> <?= $mineCount === 1 ? 'Event' : 'Events' ?> eingetragen.</p>
 </div>
 <?php endif ?>

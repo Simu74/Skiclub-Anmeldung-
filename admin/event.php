@@ -206,6 +206,7 @@ $st->execute([$id]);
 $availability = $st->fetchAll();
 $avail = array_column($availability, null, 'leader_id');
 // Bei der Gruppeneinteilung nur Leiter zeigen, die verfügbar sind (Kalender oder Leiterplan); ?alle_leiter=1 zeigt alle
+calendar_sync_once();
 $calAvail = available_leaders($ev['date']);
 $allLeaders = !empty($_GET['alle_leiter']);
 $files = event_files($id);
