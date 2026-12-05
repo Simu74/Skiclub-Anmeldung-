@@ -48,7 +48,7 @@ layout_head('Rennkategorien', admin_nav(), 'saison.php');
 
 <div class="card stack">
   <?php foreach ($cats as $c): ?>
-  <form method="post" class="row nowrap"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
+  <form method="post" class="row nowrap racerow"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
     <input type="text" name="name" value="<?= e($c['name']) ?>" aria-label="Name" class="grow" required>
     <input type="number" name="age_from" value="<?= (int)$c['age_from'] ?>" min="0" max="120" aria-label="Alter von" class="num">
     <span>–</span>
@@ -59,7 +59,7 @@ layout_head('Rennkategorien', admin_nav(), 'saison.php');
   </form>
   <?php endforeach ?>
   <?php if (!$cats): ?><p class="note">Noch keine Kategorien.</p><?php endif ?>
-  <form method="post" class="row nowrap"><?= csrf_field() ?><input type="hidden" name="action" value="add">
+  <form method="post" class="row nowrap racerow"><?= csrf_field() ?><input type="hidden" name="action" value="add">
     <input type="text" name="name" placeholder="Neue Kategorie, z.B. U18" aria-label="Neue Kategorie" class="grow" required>
     <input type="number" name="age_from" min="0" max="120" placeholder="von" aria-label="Alter von" class="num" required>
     <span>–</span>
