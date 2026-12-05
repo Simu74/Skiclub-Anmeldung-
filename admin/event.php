@@ -51,7 +51,7 @@ if (isset($_GET['meldung']) && $isHead && is_race($ev)) {
 }
 
 // Aktionen und wer sie ausführen darf
-$headOnly = ['send_meldung', 'send_email', 'remind_mail', 'status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done', 'delete', 'send_report', 'close', 'reopen'];
+$headOnly = ['send_meldung', 'send_email', 'remind_mail', 'status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done', 'delete', 'send_report', 'presence_push', 'close', 'reopen'];
 
 if (is_post()) {
     csrf_check();
@@ -107,6 +107,11 @@ if (is_post()) {
             $n = 0;
             foreach ($to as $m) if (send_mail($m, $subject, $body)) $n++;
             flash($n === count($to) ? "E-Mail an $n Empfänger gesendet." : "Gesendet: $n von " . count($to) . '. Die anderen E-Mails konnten nicht gesendet werden.');
+            break;
+        case 'presence_push':
+            $only = (int)($_POST['leader_id'] ?? 0);
+            $n = send_presence_push($ev, $only ?: null);
+            flash($n ? "Erinnerung an $n " . ($n === 1 ? 'Gerät' : 'Geräte') . ' gesendet.' : 'Keine Mitteilung gesendet: Die Leiter haben auf dem Handy keine Mitteilungen eingeschaltet. Bitte per WhatsApp erinnern.');
             break;
         case 'send_report':
             if (!email_list(workflow_settings()['report_emails'])) {
@@ -523,11 +528,23 @@ if ($hasInfos || $isHead): ?>
   <?php if ($rep['missing']): ?>
   <div class="card stack">
     <h3>Präsenz noch nicht gemeldet</h3>
-    <?php foreach ($rep['missing'] as $g => $l):
+    <?php $ml = presence_missing_leaders($ev, $rep); $dev = leader_push_devices(array_keys($ml));
+    foreach ($rep['missing'] as $g => $l):
         $msg = "Hallo " . ($l['name'] ?? '') . ", bitte noch die Präsenz für «{$ev['title']}» vom " . fmt_date($ev['date']) . ($g ? " (Gruppe $g)" : '') . " erfassen. Danke!\n" . base_url() . "/admin/event.php?id=$id&tab=praesenz"; ?>
-      <p class="row between"><span><?= $g ? "Gruppe $g" : 'Alle Kinder' ?> · <b><?= e($l['name'] ?? 'kein Leiter zugeteilt') ?></b></span>
-        <?php if ($l && $l['phone'] !== ''): ?><a class="linkbtn" target="_blank" rel="noopener" href="<?= e(wa_link($msg, $l['phone'])) ?>">per WhatsApp erinnern</a><?php endif ?></p>
+      <div class="row between"><span><?= $g ? "Gruppe $g" : 'Alle Kinder' ?> · <b><?= e($l['name'] ?? ($ml ? implode(', ', array_column($ml, 'name')) : 'kein Leiter zugeteilt')) ?></b></span>
+        <span class="row">
+        <?php if ($l && !empty($dev[(int)$l['id']])): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="tab" value="abschluss"><input type="hidden" name="action" value="presence_push"><input type="hidden" name="leader_id" value="<?= (int)$l['id'] ?>"><button class="linkbtn">🔔 Push</button></form><?php endif ?>
+        <?php if ($l && $l['phone'] !== ''): ?><a class="linkbtn" target="_blank" rel="noopener" href="<?= e(wa_link($msg, $l['phone'])) ?>">WhatsApp</a><?php endif ?></span></div>
     <?php endforeach ?>
+    <?php $withPush = count(array_filter($dev)); ?>
+    <?php if ($ml): ?>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="tab" value="abschluss"><input type="hidden" name="action" value="presence_push">
+      <button class="btn small"<?= $withPush ? '' : ' disabled' ?>>🔔 <?= count($ml) === 1 ? 'Leiter' : 'Alle ' . count($ml) . ' Leiter' ?> per Push erinnern</button></form>
+    <p class="note"><?php if (!$withPush): ?>Keiner dieser Leiter hat Mitteilungen eingeschaltet, bitte per WhatsApp erinnern.
+      <?php elseif ($withPush < count($ml)): ?>Nur <?= $withPush ?> von <?= count($ml) ?> Leitern haben Mitteilungen eingeschaltet, die anderen bitte per WhatsApp.
+      <?php endif ?><?php if ($ev['presence_push_at']): ?> Zuletzt erinnert: <?= date('d.m. H:i', strtotime($ev['presence_push_at'])) ?>.
+      <?php elseif ($ws['presence_push'] >= 0): ?> Automatisch: <?= date('d.m. H:i', event_end_ts($ev) + $ws['presence_push'] * 3600) ?>.<?php endif ?></p>
+    <?php endif ?>
     <p class="note">Sie können die Präsenz auch selber unter «Präsenz» erfassen.</p>
   </div>
   <?php endif ?>
