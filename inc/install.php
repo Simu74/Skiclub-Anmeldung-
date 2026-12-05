@@ -15,7 +15,8 @@ function install_card(string $link, bool $prompt = false, bool $formal = true): 
     $plus = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
     ?>
 <div class="card stack installcard" data-install="<?= $prompt ? 'prompt' : 'settings' ?>" hidden>
-  <div class="row between nowrap"><h3>📲 App auf dem Handy</h3><?php if ($prompt): ?><button type="button" class="linkbtn note" data-install-dismiss>Später</button><?php endif ?></div>
+  <div class="row between nowrap"><h3>📲 App auf dem Handy</h3><?php if ($prompt): ?><button type="button" class="linkbtn note" data-install-dismiss>Später</button><?php else: ?><button type="button" class="btn ghost small" data-install-toggle aria-expanded="false" hidden>Anzeigen</button><?php endif ?></div>
+  <div class="stack" data-install-body>
   <p class="note" data-istate="android android-manual ios-safari ios-other inapp desktop"><?= $du ? 'Leg' : 'Legen Sie' ?> <?= e(app_short_name()) ?> mit dem Klub-Logo auf den Home-Bildschirm. Dann <?= $du ? 'öffnest du' : 'öffnen Sie' ?> es wie eine App mit einem Tipp, ohne Link suchen und ohne Login. Mitteilungen gehen auf dem iPhone nur so.</p>
 
   <div data-istate="android" hidden>
@@ -57,6 +58,7 @@ function install_card(string $link, bool $prompt = false, bool $formal = true): 
   <div class="row nowrap" data-istate="inapp desktop" hidden>
     <input type="text" id="instlink" class="grow linkfield" value="<?= e($link) ?>" readonly aria-label="Link">
     <button type="button" class="btn ghost small" data-copy="instlink">Kopieren</button>
+  </div>
   </div>
 </div>
 <?php
