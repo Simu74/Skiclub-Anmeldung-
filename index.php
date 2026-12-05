@@ -252,11 +252,11 @@ if (is_post()) {
     }
 }
 
-$view = in_array($_GET['view'] ?? '', ['kinder', 'eltern'], true) ? $_GET['view'] : 'events';
+$view = in_array($_GET['view'] ?? '', ['kinder', 'eltern', 'rennen'], true) ? $_GET['view'] : 'events';
 $nav = [$self => 'Trainings', $self . '&view=kinder' => 'Meine Kinder', $self . '&view=eltern' => 'Eltern'];
 $me = $parentById[$parent['id']];
 $myLabel = 'Familie ' . $family['name'] . (trim($me['name']) !== '' ? ' · ' . $me['name'] : '');
-layout_head('Anmeldung', $nav, $view === 'events' ? $self : $self . '&view=' . $view, ['label' => $myLabel, 'href' => $self . '&abmelden=1']);
+layout_head($view === 'rennen' ? 'Rennkalender' : 'Anmeldung', $nav, in_array($view, ['events', 'rennen'], true) ? $self : $self . '&view=' . $view, ['label' => $myLabel, 'href' => $self . '&abmelden=1']);
 // Zahl auf dem App-Icon (wird von assets/app.js gesetzt)
 echo '<span hidden data-open-count="' . family_open_count((int)$family['id']) . '"></span>';
 
@@ -333,6 +333,43 @@ if ($view === 'eltern'):
     <?php if (!$weeks): ?><p>Im Moment sind keine Trainings ausgeschrieben.</p><?php endif ?>
   </div>
   <?php endif ?>
+<?php
+    layout_foot();
+    exit;
+endif;
+
+if ($view === 'rennen'):
+    $races = race_calendar();
+    $raceStatus = [];
+    if ($races && $kidIds) {
+        $st = $pdo->query('SELECT event_id, kid_id, status FROM registrations WHERE event_id IN (' . implode(',', array_map('intval', array_column($races, 'id'))) . ')
+            AND kid_id IN (' . implode(',', $kidIds) . ')');
+        foreach ($st as $r) $raceStatus[$r['event_id']][$r['kid_id']] = $r['status'];
+    }
+    $coming = array_values(array_filter($races, fn($r) => $r['status'] !== 'cancelled' && $r['date'] >= date('Y-m-d')));
+    $file = 'rennkalender.php?f=' . rawurlencode($parent['token']);
+    ?>
+  <div class="racehead">
+    <img src="icon.php?s=192&amp;v=<?= e(icon_version()) ?>" alt="" width="64" height="64">
+    <div><p class="eyebrow">Saison <?= e(season_label()) ?></p><h1>Rennkalender</h1></div>
+  </div>
+  <div class="row stats termstats">
+    <div><div class="count"><?= count(array_filter($races, fn($r) => $r['status'] !== 'cancelled')) ?></div><div class="note">Rennen in der Saison</div></div>
+    <div><div class="count"><?= count($coming) ?></div><div class="note">noch kommend</div></div>
+    <?php if ($coming): ?><div><div class="count"><?= fmt_date($coming[0]['date']) ?></div><div class="note">nächstes Rennen</div></div><?php endif ?>
+  </div>
+  <?php if ($kids): ?>
+  <div class="card racecats"><b>Kategorien</b>
+    <span class="chips"><?php foreach ($kids as $k): ?><span class="chip"><?= e($k['first_name']) ?> · <b><?= e(race_category((int)$k['birth_year'])) ?></b></span><?php endforeach ?></span>
+  </div>
+  <?php endif ?>
+  <div class="btnrow">
+    <a class="btn" href="<?= e($file) ?>&amp;pdf=1" target="_blank" rel="noopener">📄 Als PDF (zum Drucken)</a>
+    <a class="btn ghost" href="<?= e($file) ?>&amp;ics=1">📅 In meinen Kalender</a>
+  </div>
+  <?php if (!$races): ?><div class="card"><p>Für diese Saison sind noch keine Rennen erfasst.</p></div><?php endif ?>
+  <?php render_race_list($races, $kids, $raceStatus, $self); ?>
+  <p class="note">Anmelden geht wie immer unter <a href="<?= e($self) ?>">Trainings</a>, sobald ein Rennen freigegeben ist. «Anmeldung folgt» heisst: Das Rennen ist geplant, die Anmeldung ist noch nicht offen.</p>
 <?php
     layout_foot();
     exit;
@@ -498,6 +535,11 @@ if ($events) {
   </div>
   <?php endif ?>
   <?php push_card(['f' => $parent['token']], true); ?>
+  <?php $nr = array_values(array_filter(race_calendar(), fn($r) => $r['status'] !== 'cancelled' && $r['date'] >= date('Y-m-d')));
+  if ($nr): ?>
+  <a class="card racelink" href="<?= e($self) ?>&amp;view=rennen"><span class="racelinkicon" aria-hidden="true">🏁</span>
+    <span><b>Rennkalender <?= e(season_label()) ?></b><br><span class="note"><?= count($nr) ?> <?= count($nr) === 1 ? 'Rennen' : 'Rennen' ?> geplant · nächstes <?= fmt_date($nr[0]['date']) ?> · auch als PDF</span></span><span class="go" aria-hidden="true">›</span></a>
+  <?php endif ?>
 
   <?php if ($events): $next = $events[0]; ?>
     <div class="banner <?= $next['status'] === 'cancelled' ? 'cancel' : 'ok' ?>">

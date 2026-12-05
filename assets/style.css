@@ -286,3 +286,29 @@ details.fold .famname .note { white-space: normal; }
 .termin .pill { flex: none; }
 .termstats { margin: 4px 0; }
 @media print { .termin { break-inside: avoid; } .tdate { border: 1px solid #999; } }
+
+/* Hauptleiter-Plan: Woche/Saison und eigene Filter */
+.planfilter .filterrow { gap: 10px; align-items: flex-end; }
+.planfilter .filterrow label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; min-width: 140px; }
+.planfilter .savedrow { padding: 6px 0; border-top: 1px solid var(--line); }
+.planfilter details.filterbox > summary { list-style: none; }
+.planfilter details.filterbox[open] > summary { margin-bottom: 12px; }
+.planfilter .btnrow .btn { flex: 1; }
+h2.month .note { font-weight: 400; font-size: 15px; }
+
+/* Rennkalender (Eltern) */
+.racehead { display: flex; align-items: center; gap: 14px; }
+.racehead img { width: 64px; height: 64px; border-radius: 14px; background: #fff; box-shadow: 0 1px 0 var(--line), 0 0 0 1px var(--line); }
+.card.racecats { flex-direction: row; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.card.racelink { flex-direction: row; display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+.racelink > span:nth-child(2) { flex: 1; }
+.racelinkicon { font-size: 30px; line-height: 1; }
+.racelink .go, .termin .go { color: var(--muted); font-size: 22px; margin-left: auto; }
+.termin.race .tdate { background: var(--flag-soft); color: var(--flag); }
+.termin.race.past .tdate, .termin.race.cancelled .tdate { background: var(--bg); color: var(--muted); }
+.termin.race.cancelled b { text-decoration: line-through; }
+.racestate { align-self: flex-start; display: inline-block; font-size: 13px; font-weight: 700; padding: 2px 9px; border-radius: 999px; margin-top: 4px; background: var(--bg); color: var(--muted); }
+.racestate.open { background: var(--ok-soft); color: var(--ok); }
+.racestate.draft { background: var(--warn-soft); color: var(--warn); }
+.racestate.cancelled { background: var(--flag-soft); color: var(--flag); }
+.termin.race .chips { margin-top: 6px; }

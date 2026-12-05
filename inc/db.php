@@ -387,6 +387,10 @@ function migrate_v2(PDO $pdo): void
             $ins->execute([$ch, $key, $name, $subj, $body, $i + 1]);
         }
     }
+    // Gespeicherte Plan-Filter der Hauptleiter
+    if (!has_column($pdo, 'leaders', 'plan_filters')) {
+        $pdo->exec("ALTER TABLE leaders ADD COLUMN plan_filters TEXT NOT NULL DEFAULT '[]'");
+    }
     // Push-Mitteilungen (Abos von Eltern und Leitern)
     if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'push_subs'")->fetchColumn()) {
         $pdo->exec('CREATE TABLE push_subs (

@@ -27,6 +27,8 @@ require __DIR__ . '/workflow.php';
 require __DIR__ . '/fields.php';
 require __DIR__ . '/whatsapp.php';
 require __DIR__ . '/webpush.php';
+require __DIR__ . '/planfilter.php';
+require __DIR__ . '/rennkalender.php';
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_set_cookie_params([
