@@ -34,6 +34,7 @@ layout_head('Saisonplanung', admin_nav(), 'saison.php');
     <a class="btn ghost small" href="fields.php">Angaben (<?= $nFields ?> Felder)</a>
     <a class="btn ghost small" href="import.php?art=familien">Import Excel</a>
     <a class="btn ghost small" href="families.php?export=1">Export Excel</a>
+    <a class="btn ghost small" href="qr.php">QR-Codes drucken</a>
   </div>
 </section>
 

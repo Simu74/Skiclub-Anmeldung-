@@ -362,3 +362,24 @@ summary.btn::-webkit-details-marker { display: none; }
 .card > .btn.small, .stack > .btn.small, form.stack > .btn.small, .card > form > .btn.small:only-of-type { display: flex; width: 100%; }
 .row > .btn.small { flex: none; }
 .linkbtn { cursor: pointer; }
+
+/* QR-Karten zum Ausdrucken */
+.qrgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.qrcard { background: #fff; color: #000; border: 2px dashed var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; break-inside: avoid; }
+.qrcard .qrhead { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.qrcard .qrhead img { border-radius: 8px; }
+.qrcard .qrname { margin: 0; font-weight: 700; font-size: 17px; }
+.qrcard .note { font-size: 12px; color: #333; }
+svg.qr { width: 100%; max-width: 220px; height: auto; display: block; margin: 0 auto; }
+.installcard svg.qr { max-width: 180px; }
+@media print {
+  .qrgrid { grid-template-columns: repeat(3, 1fr); gap: 6mm; }
+  .qrcard { border: 1px dashed #888; border-radius: 0; padding: 4mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+/* Eltern: weitere Events eingeklappt */
+details.moreevents > summary { list-style: none; }
+details.moreevents[open] > summary { margin-bottom: 12px; }
+details.moreevents > .stack { gap: 14px; }
+details.moretodo > summary { list-style: none; cursor: pointer; padding: 4px 0; }
+details.moretodo > summary::-webkit-details-marker { display: none; }
+details.moretodo[open] > summary { display: none; }

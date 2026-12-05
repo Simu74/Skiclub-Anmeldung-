@@ -31,6 +31,7 @@ require __DIR__ . '/planfilter.php';
 require __DIR__ . '/rennkalender.php';
 require __DIR__ . '/meldeformular.php';
 require __DIR__ . '/install.php';
+require __DIR__ . '/qr.php';
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_set_cookie_params([

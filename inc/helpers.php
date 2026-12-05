@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Release-Version, wird für alle Rollen unten auf jeder Seite angezeigt (Support). */
-const APP_VERSION = '2.0.0-rc.15';
+const APP_VERSION = '2.0.0-rc.16';
 
 const EVENT_TYPES = ['off' => 'Off Snow', 'on' => 'On Snow', 'race' => 'Rennen'];
 const EVENT_STATUS = ['draft' => 'Entwurf', 'open' => 'Freigegeben', 'cancelled' => 'Abgesagt'];
@@ -261,12 +261,53 @@ function is_post(): bool
 
 function current_leader(): ?array
 {
-    if (empty($_SESSION['leader_id'])) {
+    if (empty($_SESSION['leader_id']) && !remember_login()) {
         return null;
     }
     $st = db()->prepare('SELECT * FROM leaders WHERE id = ?');
     $st->execute([$_SESSION['leader_id']]);
     return $st->fetch() ?: null;
+}
+
+const REMEMBER_COOKIE = 'jo_bleiben';
+const REMEMBER_DAYS = 180;
+
+/** Signatur für «Angemeldet bleiben»: hängt am Passwort, ein neues Passwort macht alte Cookies ungültig. */
+function remember_sig(array $l, int $exp): string
+{
+    $secret = setting('remember_secret');
+    if ($secret === '') {
+        $secret = bin2hex(random_bytes(32));
+        set_setting('remember_secret', $secret);
+    }
+    return hash_hmac('sha256', $l['id'] . '|' . $exp . '|' . $l['pass_hash'], $secret);
+}
+
+function remember_cookie_set(?array $l): void
+{
+    $exp = $l ? time() + REMEMBER_DAYS * 86400 : time() - 3600;
+    $val = $l ? $l['id'] . '.' . $exp . '.' . remember_sig($l, $exp) : '';
+    setcookie(REMEMBER_COOKIE, $val, ['expires' => $exp, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax',
+        'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
+}
+
+/** Leiter über das «Angemeldet bleiben»-Cookie wieder anmelden. */
+function remember_login(): bool
+{
+    $c = (string)($_COOKIE[REMEMBER_COOKIE] ?? '');
+    if (!preg_match('/^(\d+)\.(\d+)\.([0-9a-f]{64})$/', $c, $m) || (int)$m[2] < time()) {
+        return false;
+    }
+    $st = db()->prepare('SELECT * FROM leaders WHERE id = ?');
+    $st->execute([(int)$m[1]]);
+    $l = $st->fetch();
+    if (!$l || !hash_equals(remember_sig($l, (int)$m[2]), $m[3])) {
+        remember_cookie_set(null);
+        return false;
+    }
+    session_regenerate_id(true);
+    $_SESSION['leader_id'] = (int)$l['id'];
+    return true;
 }
 
 /** Hat der Leiter mindestens diese Rolle? (leiter < hauptleiter < admin) */

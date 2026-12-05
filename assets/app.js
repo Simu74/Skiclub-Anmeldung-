@@ -87,14 +87,16 @@
   });
 
   // Aufklapp-Eintrag aus dem Link (#f12) öffnen, z.B. nach dem Speichern
-  if (location.hash) {
-    var t = document.getElementById(location.hash.slice(1));
+  function openHash() {
+    var t = location.hash && document.getElementById(location.hash.slice(1));
     if (t) {
-      // Ziel und alle umgebenden Aufklapp-Bereiche öffnen
+      // Ziel und alle umgebenden Aufklapp-Bereiche öffnen (auch «Weitere Events»)
       for (var d = t; d; d = d.parentElement) { if (d.tagName === 'DETAILS') d.open = true; }
       t.scrollIntoView({ block: 'start' });
     }
   }
+  openHash();
+  window.addEventListener('hashchange', openHash);
 
   // Drucken
   // Als App vom Home-Bildschirm oder im Browser von WhatsApp, Instagram usw. gibt es
@@ -267,10 +269,14 @@
   var inapp = /WhatsApp|FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|LinkedInApp|; wv\)/i.test(ua);
   var standalone = navigator.standalone === true || (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches));
   var deferred = null;
-  var dismissed = false;
-  try { dismissed = localStorage.getItem('installDismissed') === '1'; } catch (e) {}
+  var dismissed = false, installed = standalone;
+  // Merken, dass die App auf diesem Gerät installiert ist (Android teilt den Speicher mit Chrome,
+  // so verschwindet der Assistent auch im normalen Browser)
+  var remember = function (v) { try { if (v) localStorage.setItem('appInstalled', '1'); else localStorage.removeItem('appInstalled'); } catch (e) {} };
+  try { dismissed = localStorage.getItem('installDismissed') === '1'; installed = installed || localStorage.getItem('appInstalled') === '1'; } catch (e) {}
+  if (standalone) remember(true);
   var state = function () {
-    if (standalone) return 'done';
+    if (installed) return 'done';
     if (inapp) return 'inapp';
     if (iOS) return /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua) ? 'ios-other' : 'ios-safari';
     if (android) return deferred ? 'android' : 'android-manual';
@@ -280,7 +286,8 @@
     var s = state();
     cards.forEach(function (card) {
       var prompt = card.dataset.install === 'prompt';
-      card.hidden = prompt ? (dismissed || s === 'done' || s === 'desktop') : false;
+      // Schon installiert: Assistent ganz weg (auch unter Eltern/Einstellungen)
+      card.hidden = s === 'done' || (prompt && (dismissed || s === 'desktop'));
       card.querySelectorAll('[data-istate]').forEach(function (el) {
         var states = el.dataset.istate.split(' ');
         el.hidden = states.indexOf(s) < 0;
@@ -288,8 +295,9 @@
     });
     document.documentElement.classList.toggle('app-installed', s === 'done');
   };
-  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; show(); });
-  window.addEventListener('appinstalled', function () { standalone = true; deferred = null; show(); });
+  // Chrome bietet die Installation nur an, wenn die App (noch) nicht installiert ist
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; if (!standalone) { installed = false; remember(false); } show(); });
+  window.addEventListener('appinstalled', function () { installed = true; remember(true); deferred = null; show(); });
   document.querySelectorAll('[data-install-go]').forEach(function (b) {
     b.addEventListener('click', function () {
       if (!deferred) return;
@@ -301,4 +309,55 @@
     b.addEventListener('click', function () { try { localStorage.setItem('installDismissed', '1'); } catch (e) {} dismissed = true; show(); });
   });
   show();
+})();
+
+// Dateien (PDF, Excel, Anhänge) in der Home-Bildschirm-App auf dem iPhone: iOS öffnet sie dort ohne
+// Zurück-Knopf, man sitzt fest. Darum laden wir die Datei selbst und bieten sie im Teilen-Menü an
+// (Drucken, In Dateien sichern, Mail …). Kalender (.ics) öffnet die Kalender-App direkt.
+(function () {
+  var ua = navigator.userAgent;
+  var iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var standalone = navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  if (!iOS || !standalone || !window.fetch) return;
+  var sel = 'a[href*="pdf=1"], a[href*="ics=1"], a[href*="download.php"], a[href*="export="], a[href*="meldung=1"], a[href*="csv="], a[href*="?datei="], a[data-file]';
+  var dlg = null;
+  var popup = function (html) {
+    if (!dlg) { dlg = document.createElement('dialog'); dlg.className = 'popup'; document.body.appendChild(dlg); }
+    dlg.innerHTML = html;
+    if (!dlg.open) dlg.showModal();
+    var c = dlg.querySelector('[data-close]');
+    if (c) c.addEventListener('click', function () { dlg.close(); });
+    return dlg;
+  };
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  document.addEventListener('click', function (ev) {
+    var a = ev.target.closest && ev.target.closest(sel);
+    if (!a || ev.defaultPrevented) return;
+    var url = new URL(a.getAttribute('href'), location.href);
+    if (url.origin !== location.origin) return;
+    ev.preventDefault();
+    if (/[?&]ics=1/.test(url.search)) { location.href = 'webcal://' + url.host + url.pathname + url.search; return; }
+    popup('<h3>Datei wird geladen …</h3><button type="button" class="btn ghost" data-close>Abbrechen</button>');
+    fetch(url.href, { credentials: 'same-origin' }).then(function (r) {
+      if (!r.ok) throw new Error();
+      var cd = r.headers.get('Content-Disposition') || '';
+      var m = /filename\*=UTF-8''([^;]+)/i.exec(cd) || /filename="?([^";]+)"?/i.exec(cd);
+      var name = m ? decodeURIComponent(m[1]) : 'Datei';
+      return r.blob().then(function (b) { return new File([b], name, { type: b.type || 'application/octet-stream' }); });
+    }).then(function (file) {
+      var canShare = navigator.canShare && navigator.share && navigator.canShare({ files: [file] });
+      var obj = URL.createObjectURL(file);
+      var d = popup('<h3>📄 ' + esc(file.name) + '</h3>' +
+        (canShare ? '<p class="note">Im nächsten Fenster: drucken, in «Dateien» sichern oder per Mail bzw. WhatsApp senden.</p>' +
+          '<button type="button" class="btn" data-share>📤 Teilen, sichern oder drucken</button>'
+          : '<a class="btn" href="' + obj + '" download="' + esc(file.name) + '">Herunterladen</a>') +
+        '<button type="button" class="btn ghost" data-close>Schliessen</button>');
+      var s = d.querySelector('[data-share]');
+      if (s) s.addEventListener('click', function () {
+        navigator.share({ files: [file], title: file.name }).then(function () { d.close(); }).catch(function () {});
+      });
+    }).catch(function () {
+      popup('<h3>Das hat nicht geklappt</h3><p class="note">Die Datei konnte nicht geladen werden. Bitte nochmals versuchen.</p><button type="button" class="btn ghost" data-close>Schliessen</button>');
+    });
+  });
 })();

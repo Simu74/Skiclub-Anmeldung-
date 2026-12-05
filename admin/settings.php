@@ -22,6 +22,10 @@ if (is_post()) {
             flash('Das neue Passwort braucht mindestens 10 Zeichen.');
         } else {
             $pdo->prepare('UPDATE leaders SET pass_hash = ? WHERE id = ?')->execute([password_hash($new, PASSWORD_DEFAULT), $me['id']]);
+            if (!empty($_COOKIE[REMEMBER_COOKIE])) {
+                $st = $pdo->prepare('SELECT * FROM leaders WHERE id = ?'); $st->execute([$me['id']]);
+                remember_cookie_set($st->fetch() ?: null);
+            }
             flash('Passwort geändert.');
         }
     } elseif ($a === 'phone') {

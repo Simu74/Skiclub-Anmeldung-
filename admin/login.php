@@ -20,6 +20,7 @@ if (is_post()) {
         session_regenerate_id(true);
         $_SESSION['leader_id'] = (int)$l['id'];
         $_SESSION['login_tries'] = 0;
+        remember_cookie_set(!empty($_POST['remember']) ? $l : null);
         redirect('index.php');
     }
     $error = 'Benutzername oder Passwort stimmt nicht.';
@@ -35,6 +36,7 @@ layout_head('Login Leiter', [], '', $cur ? ['label' => $cur['name'] . ' · ' . R
   <input type="text" id="username" name="username" autocomplete="username" required autofocus>
   <label for="password">Passwort</label>
   <input type="password" id="password" name="password" autocomplete="current-password" required>
+  <label class="switch"><span>Angemeldet bleiben <span class="note">(auf diesem Gerät, für 6 Monate)</span></span><input type="checkbox" name="remember" value="1" checked></label>
   <button class="btn">Anmelden</button>
 </form>
 <?php layout_foot();
