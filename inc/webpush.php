@@ -202,12 +202,59 @@ function push_new_event(int $eventId): void
                     'tag'   => 'event-' . $eventId,
                 ]];
             }
+            $groups = push_leader_groups($eventId);
             foreach ($pdo->query("SELECT s.* FROM push_subs s JOIN leaders l ON l.id = s.leader_id WHERE l.role = 'leiter'") as $s) {
+                $g = $groups[(int)$s['leader_id']] ?? [];
                 $msgs[] = [$s, [
-                    'title' => 'Neu freigegeben: ' . $ev['title'],
+                    'title' => ($g ? 'Du leitest Gruppe ' . implode(', ', $g) . ': ' : 'Neu freigegeben: ') . $ev['title'],
                     'body'  => $when . ($ev['place'] !== '' ? ' · ' . $ev['place'] : ''),
                     'url'   => base_url() . '/admin/plan.php#e' . $eventId,
                     'tag'   => 'event-' . $eventId,
+                ]];
+            }
+            push_send($msgs);
+        } catch (Throwable $e) {
+            error_log('Push: ' . $e->getMessage());
+        }
+    });
+}
+
+/** [leader_id => [Gruppennummern]] eines Events */
+function push_leader_groups(int $eventId): array
+{
+    $st = db()->prepare('SELECT leader_id, group_no FROM group_leaders WHERE event_id = ? AND leader_id IS NOT NULL ORDER BY group_no');
+    $st->execute([$eventId]);
+    $out = [];
+    foreach ($st as $r) $out[(int)$r['leader_id']][] = (int)$r['group_no'];
+    return $out;
+}
+
+/** Mitteilung an einen Leiter: «Du leitest Gruppe …» (nach der Seite gesendet) */
+function push_leader_group(int $eventId, int $leaderId): void
+{
+    if (!push_available()) return;
+    register_shutdown_function(function () use ($eventId, $leaderId): void {
+        if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request();
+        try {
+            $pdo = db();
+            $st = $pdo->prepare('SELECT * FROM events WHERE id = ?');
+            $st->execute([$eventId]);
+            $ev = $st->fetch();
+            $subs = $pdo->prepare('SELECT * FROM push_subs WHERE leader_id = ?');
+            $subs->execute([$leaderId]);
+            $subs = $subs->fetchAll();
+            if (!$ev || !$subs) return;
+            $g = push_leader_groups($eventId)[$leaderId] ?? [];
+            if (!$g) return;
+            $when = fmt_date($ev['date']) . ($ev['time_text'] !== '' ? ', ' . $ev['time_text'] : '');
+            $where = $ev['meeting'] !== '' ? 'Treffpunkt ' . $ev['meeting'] : $ev['place'];
+            $msgs = [];
+            foreach ($subs as $s) {
+                $msgs[] = [$s, [
+                    'title' => 'Du leitest Gruppe ' . implode(', ', $g) . ': ' . $ev['title'],
+                    'body'  => $when . ($where !== '' ? ' · ' . $where : ''),
+                    'url'   => base_url() . '/admin/event.php?id=' . $eventId . '&tab=gruppen',
+                    'tag'   => 'group-' . $eventId,
                 ]];
             }
             push_send($msgs);
@@ -225,12 +272,12 @@ function push_card(array $auth, bool $prompt = false): void
 {
     if (!push_available()) return;
     $attrs = isset($auth['f']) ? 'data-f="' . e($auth['f']) . '"' : 'data-csrf="' . e($auth['csrf']) . '"';
-    $who = isset($auth['f']) ? 'neue Trainings und Rennen' : 'neu freigegebene Events';
+    $who = isset($auth['f']) ? 'neue Trainings und Rennen freigegeben sind' : 'Events freigegeben sind oder du für eine Gruppe eingeplant wirst';
     ?>
 <div class="card stack pushcard" data-push="<?= $prompt ? 'prompt' : 'settings' ?>" <?= $attrs ?> hidden>
   <div class="row between nowrap"><h3>🔔 Mitteilungen</h3><?php if ($prompt): ?><button type="button" class="linkbtn note" data-push-dismiss>Später</button><?php endif ?></div>
   <div data-state="off" hidden>
-    <p>Erhalten Sie eine Meldung auf dem Handy, sobald <?= $who ?> freigegeben sind. Das Logo zeigt dann eine Zahl.</p>
+    <p><?= isset($auth['f']) ? 'Erhalten Sie' : 'Erhalte' ?> eine Meldung auf dem Handy, sobald <?= $who ?>.<?= isset($auth['f']) ? ' Das Logo zeigt dann eine Zahl.' : '' ?></p>
     <button type="button" class="btn" data-push-on>Mitteilungen erlauben</button>
   </div>
   <div data-state="on" hidden>
