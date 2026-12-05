@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Release-Version, wird für alle Rollen unten auf jeder Seite angezeigt (Support). */
-const APP_VERSION = '2.0.0-rc.7';
+const APP_VERSION = '2.0.0-rc.8';
 
 const EVENT_TYPES = ['off' => 'Off Snow', 'on' => 'On Snow', 'race' => 'Rennen'];
 const EVENT_STATUS = ['draft' => 'Entwurf', 'open' => 'Freigegeben', 'cancelled' => 'Abgesagt'];

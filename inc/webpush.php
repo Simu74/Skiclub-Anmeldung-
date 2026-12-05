@@ -184,12 +184,7 @@ function push_send(array $messages): int
 /** Offene, noch nicht beantwortete Events einer Familie (Zahl auf dem App-Icon) */
 function family_open_count(int $familyId): int
 {
-    // nur Events, für die mindestens ein Kind der Familie zugelassen ist und noch niemand geantwortet hat
-    $st = db()->prepare("SELECT COUNT(*) FROM events e WHERE e.status = 'open' AND e.deadline > datetime('now', 'localtime')
-        AND EXISTS (SELECT 1 FROM kids k WHERE k.family_id = :f AND k.active = 1 AND k.skill >= e.min_skill)
-        AND NOT EXISTS (SELECT 1 FROM registrations r JOIN kids k ON k.id = r.kid_id WHERE r.event_id = e.id AND k.family_id = :f)");
-    $st->execute(['f' => $familyId]);
-    return (int)$st->fetchColumn();
+    return count(family_open_events($familyId));
 }
 
 /** Mitteilung «neues Event» an alle Eltern (und Leiter) mit Abo; läuft nach der Seite, damit es nicht bremst. */
