@@ -305,3 +305,32 @@ function race_form_filename(array $ev): string
     $t = preg_replace('/[^\p{L}\p{N} ._-]+/u', '', $ev['title']);
     return 'Meldung ' . trim((string)$t) . ' ' . $ev['date'] . '.xlsx';
 }
+
+/** Meldedatei bauen: [temporärer Pfad, Dateiname]. $formId 0 = einfache Meldeliste. */
+function race_meldung_file(array $ev, int $formId): array
+{
+    $kids = race_entries((int)$ev['id']);
+    if ($formId && is_file(race_form_file($formId))) {
+        [$tmp] = race_form_fill(race_form_file($formId), $kids);
+        return [$tmp, race_form_filename($ev)];
+    }
+    require_once __DIR__ . '/xlsx.php';
+    $rows = [['Nr.', 'Swiss-Ski-Nummer', 'Name', 'Vorname', 'Jahrgang', 'Geschlecht', 'Kategorie', 'Klub']];
+    foreach ($kids as $i => $k) {
+        $v = race_kid_values($k);
+        $rows[] = [$i + 1, $v['nr'], $v['last'], $v['first'], $v['year'], $v['gender'], $v['cat'], $v['club']];
+    }
+    $tmp = tempnam(sys_get_temp_dir(), 'meld');
+    xlsx_write($tmp, 'Meldung', $rows, [5, 16, 18, 16, 9, 11, 10, 26]);
+    return [$tmp, race_form_filename($ev)];
+}
+
+/** Vorschlag für Betreff und Text der Meldung */
+function race_meldung_text(array $ev, array $leader, int $n): array
+{
+    $subject = 'Meldung ' . club_name() . ': ' . $ev['title'] . ' ' . date('d.m.Y', strtotime($ev['date']));
+    $body = "Guten Tag\n\nIm Anhang finden Sie die Meldung vom " . club_name() . ' für «' . $ev['title'] . '» am ' . fmt_date($ev['date'])
+        . ' (' . $n . ($n === 1 ? ' Athlet/in' : ' Athletinnen und Athleten') . ").\n\nFreundliche Grüsse\n" . $leader['name'] . "\n" . club_name()
+        . ($leader['phone'] !== '' ? "\n" . $leader['phone'] : '');
+    return [$subject, $body];
+}

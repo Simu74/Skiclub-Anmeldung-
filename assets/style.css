@@ -257,8 +257,11 @@ details.fold .famname .note { white-space: normal; }
 .pushcard h3 { margin: 0; }
 .reqbox { background: var(--warn-soft); border-radius: 12px; padding: 10px 12px; }
 .todo .todoitem.request { background: var(--warn-soft); border-left: 4px solid var(--red, #c0392b); }
-.calday.locked { opacity: .85; }
-.calday.locked .num::after { content: ' 🔒'; font-size: 10px; }
+/* Fest eingeplant: Datum mit Schloss, kein X */
+.calday.locked, .calday.locked:has(input:checked) { background: var(--ok); border-color: var(--ok); cursor: default; flex-direction: column; gap: 0; }
+.calday.locked .num, .calday.locked:has(input:checked) .num { opacity: 1; color: #fff; font-weight: 800; font-size: 15px; line-height: 1.1; }
+.calday.locked .x, .calday.locked:has(input:checked) .x { display: none; }
+.calday.locked::after { content: '🔒'; font-size: 12px; line-height: 1; }
 .parenttodo h2 { margin: 0; font-size: 20px; }
 .todo .todoitem.urgent { background: #FDE3E1; border-left: 4px solid var(--red); }
 @media (prefers-color-scheme: dark) { .todo .todoitem.urgent { background: #3A1A17; } }
@@ -333,3 +336,6 @@ details.pwbox > summary { list-style: none; }
 details.pwbox[open] > summary { margin-bottom: 10px; }
 .planfilter .filterbox { border-top: 1px solid var(--line); padding-top: 12px; }
 .segbtn.race { border-color: var(--flag); color: var(--flag); }
+.okline { color: var(--ok); font-weight: 700; }
+details.meldmail[open] > summary { display: none; }
+.lockdemo { display: inline-block; background: var(--ok); border-radius: 6px; padding: 1px 5px; }

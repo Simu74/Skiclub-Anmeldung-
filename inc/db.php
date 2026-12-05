@@ -397,6 +397,9 @@ function migrate_v2(PDO $pdo): void
         $pdo->exec("CREATE TABLE race_forms (id INTEGER PRIMARY KEY, name TEXT NOT NULL, orig_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')))");
         $pdo->exec('ALTER TABLE events ADD COLUMN race_form_id INTEGER');
     }
+    if (!has_column($pdo, 'events', 'race_sent')) {
+        $pdo->exec("ALTER TABLE events ADD COLUMN race_sent TEXT NOT NULL DEFAULT ''");
+    }
     // Gespeicherte Plan-Filter der Hauptleiter
     if (!has_column($pdo, 'leaders', 'plan_filters')) {
         $pdo->exec("ALTER TABLE leaders ADD COLUMN plan_filters TEXT NOT NULL DEFAULT '[]'");
