@@ -312,3 +312,9 @@ h2.month .note { font-weight: 400; font-size: 15px; }
 .racestate.draft { background: var(--warn-soft); color: var(--warn); }
 .racestate.cancelled { background: var(--flag-soft); color: var(--flag); }
 .termin.race .chips { margin-top: 6px; }
+
+/* Familien: Kind bearbeiten (Swiss-Ski-Nummer, Geschlecht) */
+.kidedit { padding: 12px 0 4px; border-top: 1px solid var(--line); gap: 8px; }
+.kidedit .row.nowrap { align-items: flex-end; }
+.kidfield { align-self: stretch; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.kidfield select { width: auto; }

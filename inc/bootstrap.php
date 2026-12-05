@@ -29,6 +29,7 @@ require __DIR__ . '/whatsapp.php';
 require __DIR__ . '/webpush.php';
 require __DIR__ . '/planfilter.php';
 require __DIR__ . '/rennkalender.php';
+require __DIR__ . '/meldeformular.php';
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_set_cookie_params([

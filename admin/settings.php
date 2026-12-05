@@ -89,8 +89,8 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
     $nTpl = (int)$pdo->query('SELECT COUNT(*) FROM event_templates')->fetchColumn(); ?>
 <div class="card stack">
   <div class="row between"><h3>Familien &amp; Kinder</h3><span class="pill"><?= $nFamilies ?> Familien · <?= $nKids ?> Kinder</span></div>
-  <p class="note">Kinder einstufen, verletzt melden, Links senden, Rückmeldungen der Leiter übernehmen.</p>
-  <div class="btnrow"><a class="btn small" href="families.php">Familien öffnen</a><a class="btn ghost small" href="families.php?export=1">Export Excel</a></div>
+  <p class="note">Kinder einstufen, verletzt melden, Links senden, Rückmeldungen der Leiter übernehmen. Familien erfassen und bearbeiten macht der Admin.</p>
+  <div class="btnrow"><a class="btn small" href="families.php">Kinder einstufen</a><a class="btn ghost small" href="families.php?export=1">Export Excel</a></div>
 </div>
 <div class="card stack">
   <div class="row between"><h3>Vorlagen &amp; Kategorien</h3><span class="pill"><?= $nTpl ?> Vorlagen</span></div>

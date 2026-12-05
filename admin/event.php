@@ -27,6 +27,34 @@ $tabs = $isHead
     : ['praesenz' => 'Präsenz', 'rueckmeldung' => 'Rückmeldungen', 'gruppen' => 'Gruppen'];
 $tab = isset($tabs[$_GET['tab'] ?? '']) ? $_GET['tab'] : array_key_first($tabs);
 
+// Rennmeldung als Excel: Formular des Veranstalters füllen (oder einfache Meldeliste)
+if (isset($_GET['meldung']) && $isHead && is_race($ev)) {
+    $formId = (int)($_GET['form'] ?? 0);
+    $pdo->prepare('UPDATE events SET race_form_id = ? WHERE id = ?')->execute([$formId, $id]);
+    $kids = race_entries($id);
+    if ($formId && is_file(race_form_file($formId))) {
+        try {
+            [$tmp] = race_form_fill(race_form_file($formId), $kids);
+        } catch (Throwable $e) {
+            flash('Das Meldeformular konnte nicht gefüllt werden: ' . $e->getMessage());
+            redirect($self . '&tab=anmeldungen#meldung');
+        }
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header("Content-Disposition: attachment; filename*=UTF-8''" . rawurlencode(race_form_filename($ev)));
+        header('Content-Length: ' . filesize($tmp));
+        readfile($tmp);
+        unlink($tmp);
+        exit;
+    }
+    require_once dirname(__DIR__) . '/inc/xlsx.php';
+    $rows = [['Nr.', 'Swiss-Ski-Nummer', 'Name', 'Vorname', 'Jahrgang', 'Geschlecht', 'Kategorie', 'Klub']];
+    foreach ($kids as $i => $k) {
+        $v = race_kid_values($k);
+        $rows[] = [$i + 1, $v['nr'], $v['last'], $v['first'], $v['year'], $v['gender'], $v['cat'], $v['club']];
+    }
+    xlsx_download(race_form_filename($ev), 'Meldung', $rows, [5, 16, 18, 16, 9, 11, 10, 26]);
+}
+
 // Aktionen und wer sie ausführen darf
 $headOnly = ['send_email', 'remind_mail', 'status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done', 'delete', 'send_report', 'close', 'reopen'];
 
@@ -286,7 +314,7 @@ layout_head($ev['title'], admin_nav(), $home[2]);
     <h3>Angemeldet: <?= count($kidsIn) ?> Kinder</h3>
     <?php foreach ($kidsIn as $k): ?>
       <div class="gkid"><span class="piste p-<?= piste((int)$k['skill']) ?>"></span>
-        <span class="nm"><b><?= e($k['first_name']) ?> <?= e($k['family_name']) ?></b> <span class="note"><?= (int)$k['birth_year'] ?><?= $ev['type'] === 'race' ? ' · ' . e(race_category((int)$k['birth_year'])) : '' ?></span>
+        <span class="nm"><b><?= e($k['first_name']) ?> <?= e($k['family_name']) ?></b> <span class="note"><?= (int)$k['birth_year'] ?><?= is_race($ev) ? ' · ' . e(race_category((int)$k['birth_year'])) . ($k['swiss_ski_nr'] !== '' ? ' · Swiss-Ski ' . e($k['swiss_ski_nr']) : '') : '' ?></span>
           <?php if ($k['health'] !== ''): ?><br><span class="health">⚕︎ <?= e($k['health']) ?></span><?php endif ?>
           <?php if ($k['emergency_phone'] !== ''): ?><br><span class="note">Notfall: <?= e($k['emergency_phone']) ?></span><?php endif ?></span>
         <?php if ($isHead): ?>
@@ -316,6 +344,33 @@ layout_head($ev['title'], admin_nav(), $home[2]);
     </details>
     <?php endif; endif ?>
   </div>
+  <?php if ($isHead && is_race($ev)):
+      $forms = race_forms();
+      $entries = race_entries($id);
+      $missing = array_filter($entries, fn($k) => trim($k['swiss_ski_nr']) === '' || $k['gender'] === '');
+      $selForm = $ev['race_form_id'] === null ? (int)($forms[0]['id'] ?? 0) : (int)$ev['race_form_id'];
+      $finfo = $selForm && is_file(race_form_file($selForm)) ? race_form_analyze(race_form_file($selForm)) : null; ?>
+  <div class="card stack" id="meldung">
+    <h3>📋 Meldung an den Veranstalter</h3>
+    <p class="note">Excel-Datei mit allen <?= count($entries) ?> angemeldeten Kindern (Swiss-Ski-Nummer, Name, Vorname, Jahrgang, Geschlecht, Klub)<?= $forms ? ', im Formular des Veranstalters' : '' ?>.</p>
+    <?php if ($missing): ?>
+      <p class="warnline">Bei <?= count($missing) ?> <?= count($missing) === 1 ? 'Kind fehlt' : 'Kindern fehlen' ?> Swiss-Ski-Nummer oder Geschlecht: <?= e(implode(', ', array_map(fn($k) => $k['first_name'] . ' ' . $k['family_name'], $missing))) ?>.
+        <?php if (has_role($me, 'admin')): ?><a href="families.php">Bei den Familien ergänzen</a><?php else: ?>Der Admin ergänzt sie bei den Familien.<?php endif ?></p>
+    <?php endif ?>
+    <form method="get" class="stack"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="meldung" value="1">
+      <?php if ($forms): ?>
+      <label for="rf">Meldeformular</label>
+      <select id="rf" name="form"><?php foreach ($forms as $f): ?><option value="<?= (int)$f['id'] ?>" <?= $selForm === (int)$f['id'] ? 'selected' : '' ?>><?= e($f['name']) ?></option><?php endforeach ?><option value="0" <?= $selForm === 0 ? 'selected' : '' ?>>Einfache Meldeliste (ohne Formular)</option></select>
+      <?php endif ?>
+      <button class="btn" <?= $entries ? '' : 'disabled' ?>>📥 Excel herunterladen</button>
+    </form>
+    <?php if ($finfo && $finfo['ok']): ?>
+      <?php if (count($entries) > count($finfo['rows'])): ?><p class="warnline">Im Formular hat es nur <?= count($finfo['rows']) ?> Zeilen. Die restlichen Kinder bitte von Hand nachtragen.</p><?php endif ?>
+      <?php if ($finfo['email'] !== ''): ?><p class="note">Senden an: <a href="mailto:<?= e($finfo['email']) ?>?subject=<?= rawurlencode('Meldung ' . club_name() . ': ' . $ev['title'] . ' ' . fmt_date($ev['date'])) ?>"><?= e($finfo['email']) ?></a> (Datei im Mail anhängen)</p><?php endif ?>
+    <?php endif ?>
+    <?php if (!$forms): ?><p class="note"><?= has_role($me, 'admin') ? 'Tipp: Unter <a href="meldeformulare.php">Meldeformulare</a> kannst du das Excel-Formular des Veranstalters hochladen. Dann wird es direkt ausgefüllt.' : 'Hat der Veranstalter ein eigenes Excel-Formular? Der Admin kann es unter «Saisonplanung» hochladen, dann wird es direkt ausgefüllt.' ?></p><?php endif ?>
+  </div>
+  <?php endif ?>
   <?php if ($notes): ?><div class="card"><h3>Bemerkungen der Eltern</h3>
     <?php foreach ($notes as $n): ?><p><b><?= e($n['first_name']) ?>:</b> <?= e($n['note']) ?></p><?php endforeach ?></div><?php endif ?>
   <div class="card"><h3>Abgemeldet: <?= count($kidsOut) ?></h3>

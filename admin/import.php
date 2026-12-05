@@ -10,6 +10,10 @@ require_leader('hauptleiter');
 $pdo = db();
 $art = ($_GET['art'] ?? '') === 'plan' ? 'plan' : 'familien';
 $back = $art === 'plan' ? settings_home()[0] : 'families.php';
+if ($art === 'familien' && !has_role(current_leader(), 'admin')) {
+    http_response_code(403);
+    exit('Familien erfasst und importiert der Admin.');
+}
 
 /** Stufe aus dem Namen («Rot 3»), der Nummer («3») oder dem Anfang des Namens («rot») lesen. null = leer/ungültig. */
 function parse_skill(string $v): ?int
@@ -56,6 +60,8 @@ function import_families(array $rows, bool $apply): array
         'p2name' => col_index($head, ['Elternteil 2']),
         'p2phone' => col_index($head, ['Telefon Elternteil 2']),
         'p2mail' => col_index($head, ['E-Mail Elternteil 2']),
+        'nr' => col_index($head, ['Swiss-Ski-Nummer', 'Swiss Ski Pers. Nummer', 'Swiss-Ski-Nr.', 'Swiss-Ski Nr.', 'Swiss Ski Nummer']),
+        'gender' => col_index($head, ['Geschlecht', 'Geschlecht m/w']),
     ];
     if ($c['fam'] === null) {
         $rep['errors'][] = 'Die Spalte «Familie» fehlt. Am einfachsten zuerst exportieren und diese Datei als Vorlage nehmen.';
@@ -149,8 +155,8 @@ function import_families(array $rows, bool $apply): array
             if ($year < 1990 || $year > (int)date('Y')) { $rep['errors'][] = "Zeile $line: Jahrgang für {$first} fehlt oder ist ungültig."; continue; }
             $rep['kid_new']++;
             if ($apply && $fam['id'] > 0) {
-                $pdo->prepare('INSERT INTO kids (family_id, first_name, birth_year, skill, emergency_phone, health, active) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                    ->execute([$fam['id'], $first, $year, $skill ?? 1, $get($r, 'emerg'), $get($r, 'health'), $active ?? 1]);
+                $pdo->prepare('INSERT INTO kids (family_id, first_name, birth_year, skill, emergency_phone, health, active, swiss_ski_nr, gender) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$fam['id'], $first, $year, $skill ?? 1, $get($r, 'emerg'), $get($r, 'health'), $active ?? 1, $get($r, 'nr'), gender_norm($get($r, 'gender'))]);
             }
             $kidsBy[$fam['id']][mb_strtolower($first)] = ['id' => 0, 'first_name' => $first];
             continue;
@@ -163,6 +169,8 @@ function import_families(array $rows, bool $apply): array
         if (($v = $get($r, 'emerg')) !== '' && $v !== $kid['emergency_phone']) $upd['emergency_phone'] = $v;
         if (($v = $get($r, 'health')) !== '' && $v !== $kid['health']) $upd['health'] = $v;
         if ($active !== null && $active !== (int)$kid['active']) $upd['active'] = $active;
+        if (($v = $get($r, 'nr')) !== '' && $v !== $kid['swiss_ski_nr']) $upd['swiss_ski_nr'] = $v;
+        if (($v = gender_norm($get($r, 'gender'))) !== '' && $v !== $kid['gender']) $upd['gender'] = $v;
         if (!$upd) { $rep['same']++; continue; }
         $rep['kid_upd']++;
         if ($apply) {
@@ -306,7 +314,7 @@ layout_head('Import', admin_nav(), settings_home()[0]);
     <p>So geht's:</p>
     <ol>
       <li><a href="families.php?export=1">Familien als Excel exportieren</a> und als Vorlage nehmen.</li>
-      <li>Pro Kind eine Zeile: <b>Familie</b>, Telefon Eltern, <b>Vorname</b>, <b>Jahrgang</b>, Stufe (z.B. «<?= e(skill_name(skill_max())) ?>»), Notfallnummer, Hinweise, Aktiv (ja/nein). Freiwillig: Elternteil 1, E-Mail, Elternteil 2, Telefon Elternteil 2, E-Mail Elternteil 2 (es zählt die erste Zeile der Familie).</li>
+      <li>Pro Kind eine Zeile: <b>Familie</b>, Telefon Eltern, <b>Vorname</b>, <b>Jahrgang</b>, Stufe (z.B. «<?= e(skill_name(skill_max())) ?>»), Notfallnummer, Hinweise, Aktiv (ja/nein). Freiwillig: Swiss-Ski-Nummer, Geschlecht (m/w), Elternteil 1, E-Mail, Elternteil 2, Telefon Elternteil 2, E-Mail Elternteil 2 (es zählt die erste Zeile der Familie).</li>
       <li>Datei speichern und hier hochladen. Bestehende Familien und Kinder werden am Namen erkannt und ergänzt.</li>
     </ol>
   <?php endif ?>
