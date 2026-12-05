@@ -107,7 +107,7 @@ layout_head('Verfügbarkeit', $viaLogin ? admin_nav() : [], has_role($leader, 'h
     if ($monthEvents): ?><p class="note"><?= implode(' · ', array_map(fn($d, $l) => (int)substr($d, 8) . '. ' . e($l[0]['title']) . (count($l) > 1 ? ' +' . (count($l) - 1) : ''), array_keys($monthEvents), $monthEvents)) ?></p><?php endif ?>
   </div>
 <?php endfor ?>
-  <?php if ($locked): ?><p class="note">🔒 = fest eingeplant (weniger als <?= workflow_settings()['lock_days'] ?> Tage vorher). Austragen nur unter <?= $viaLogin ? '<a href="plan.php">Termine</a>' : 'Termine' ?> mit «Abmeldung anfragen».</p><?php endif ?>
+  <?php if ($locked): ?><p class="note"><span class="lockdemo">🔒</span> = fest eingeplant (weniger als <?= workflow_settings()['lock_days'] ?> Tage vorher). Austragen nur unter <?= $viaLogin ? '<a href="plan.php">Termine</a>' : 'Termine' ?> mit «Abmeldung anfragen».</p><?php endif ?>
   <button class="btn sticky">Speichern</button>
 </form>
 <?php if (!$viaLogin): ?><p class="note">Tipp: Diesen Link speichern oder zum Home-Bildschirm hinzufügen. Er ist nur für dich, bitte nicht weitergeben.</p><?php endif ?>
