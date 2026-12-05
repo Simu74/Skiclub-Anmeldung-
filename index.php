@@ -274,6 +274,7 @@ if ($view === 'eltern'):
 ?>
   <div><p class="eyebrow">Familie <?= e($family['name']) ?></p><h1>Eltern</h1>
     <p class="note">Jeder Elternteil hat einen eigenen Link. Alle sehen dieselben Kinder und Anmeldungen, und bei jeder Anmeldung steht, wer sie gemacht hat.</p></div>
+  <?php install_card(parent_link($parent)); ?>
   <?php push_card(['f' => $parent['token']]); ?>
 
   <form method="post" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="me">
@@ -534,6 +535,7 @@ if ($events) {
     <?php endforeach ?>
   </div>
   <?php endif ?>
+  <?php install_card(parent_link($parent), true); ?>
   <?php push_card(['f' => $parent['token']], true); ?>
 
   <?php if ($events): $next = $events[0]; ?>

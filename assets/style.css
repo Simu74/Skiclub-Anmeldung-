@@ -339,3 +339,26 @@ details.pwbox[open] > summary { margin-bottom: 10px; }
 .okline { color: var(--ok); font-weight: 700; }
 details.meldmail[open] > summary { display: none; }
 .lockdemo { display: inline-block; background: var(--ok); border-radius: 6px; padding: 1px 5px; }
+
+/* Installations-Assistent */
+.installcard .steps { margin: 0; padding-left: 0; list-style: none; counter-reset: st; display: flex; flex-direction: column; gap: 10px; }
+.installcard .steps li { counter-increment: st; position: relative; padding-left: 36px; min-height: 26px; }
+.installcard .steps li::before { content: counter(st); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--surface); font-weight: 800; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+.installcard .ico { width: 20px; height: 20px; vertical-align: -4px; color: var(--accent); }
+
+/* Knöpfe einheitlich (Housekeeping 05.12.): zwei Grössen, gleiche Form, gleiche Ecken.
+   Hauptknopf = gefüllt, zweiter Knopf = Rahmen, Löschen/Absagen = rot. Knöpfe in einer Reihe sind gleich breit. */
+.btn { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 50px; padding: 12px 18px; font-size: 16px; line-height: 1.2; border-radius: 12px; cursor: pointer; }
+.btn.ghost { padding: 10px 16px; }
+.btn.small { display: inline-flex; width: auto; min-height: 44px; padding: 9px 16px; font-size: 15px; border-radius: 12px; }
+.btn.ghost.small { padding: 7px 14px; }
+.btn.red.ghost { background: var(--surface); color: var(--flag); border: 2px solid var(--flag); }
+.btn[disabled] { opacity: .45; cursor: default; }
+summary.btn { list-style: none; }
+summary.btn::-webkit-details-marker { display: none; }
+.btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.btnrow > .btn, .btnrow > a.btn, .btnrow > button.btn { flex: 1 1 9.5rem; width: auto; margin: 0; }
+/* Einzelner Knopf in einer Karte oder einem Formular: volle Breite statt halber Grösse */
+.card > .btn.small, .stack > .btn.small, form.stack > .btn.small, .card > form > .btn.small:only-of-type { display: flex; width: 100%; }
+.row > .btn.small { flex: none; }
+.linkbtn { cursor: pointer; }

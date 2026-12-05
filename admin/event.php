@@ -277,7 +277,7 @@ layout_head($ev['title'], admin_nav(), $home[2]);
 <?php if ($isHead): ?>
 <div class="card">
   <div class="row between"><span class="pill <?= e($ev['status']) ?>"><?= EVENT_STATUS[$ev['status']] ?></span><a class="note" href="event_edit.php?id=<?= $id ?>">Bearbeiten</a></div>
-  <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="action" value="status">
+  <form method="post" class="btnrow"><?= csrf_field() ?><input type="hidden" name="action" value="status">
     <?php if ($ev['status'] !== 'open'): ?><button class="btn small" name="status" value="open">Freigeben</button><?php endif ?>
     <?php if ($ev['status'] === 'open'): ?><button class="btn small red" name="status" value="cancelled">Absagen</button><?php endif ?>
     <?php if ($ev['status'] !== 'draft'): ?><button class="btn ghost small" name="status" value="draft">Zurückziehen &amp; bearbeiten</button><?php endif ?>

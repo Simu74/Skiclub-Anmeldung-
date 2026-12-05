@@ -317,8 +317,7 @@ function push_card(array $auth, bool $prompt = false): void
     <button type="button" class="btn ghost small" data-push-off>Ausschalten</button>
   </div>
   <div data-state="home" hidden>
-    <p>Auf dem iPhone gehen Mitteilungen nur, wenn die Seite auf dem <b>Home-Bildschirm</b> liegt:</p>
-    <ol class="note"><li>Unten auf <b>Teilen</b> tippen (Quadrat mit Pfeil)</li><li><b>Zum Home-Bildschirm</b> wählen</li><li>Die App über das neue Logo öffnen und hier «Mitteilungen erlauben» tippen</li></ol>
+    <p>Auf dem iPhone gehen Mitteilungen erst, wenn die App auf dem <b>Home-Bildschirm</b> liegt (siehe «📲 App auf dem Handy»). Danach die App über das Logo öffnen und hier «Mitteilungen erlauben» tippen.</p>
   </div>
   <div data-state="denied" hidden>
     <p>Mitteilungen sind für diese Seite blockiert. Sie können sie in den Einstellungen des Handys wieder erlauben (iPhone: Einstellungen → Mitteilungen → <?= e(app_short_name()) ?>).</p>
