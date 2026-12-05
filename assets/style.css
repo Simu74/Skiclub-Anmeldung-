@@ -259,3 +259,4 @@ details.fold .famname .note { white-space: normal; }
 .todo .todoitem.request { background: var(--warn-soft); border-left: 4px solid var(--red, #c0392b); }
 .calday.locked { opacity: .85; }
 .calday.locked .num::after { content: ' 🔒'; font-size: 10px; }
+pre.diag { white-space: pre-wrap; font-size: 13px; background: var(--bg, #EEF3F7); padding: 8px 10px; border-radius: 10px; margin: 0; }
