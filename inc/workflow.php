@@ -15,7 +15,8 @@ function workflow_settings(): array
         'reminder_push'  => setting('reminder_push', '1') === '1',          // Push-Erinnerung an Eltern ohne Antwort
         'report_hours'   => max(0, (int)setting('report_hours', '2')),      // so viele Stunden nach Trainingsende Präsenzliste senden
         'report_emails'  => setting('report_emails', ''),                    // Empfänger, durch Komma getrennt
-        'lock_days'      => max(0, (int)setting('lock_days', '7')),          // so viele Tage vor dem Event können Leiter sich nicht mehr selbst austragen
+        'lock_days'      => max(0, (int)setting('lock_days', '7')),
+        'presence_push'  => (int)setting('presence_push', '1'),             // Push an Leiter ohne Präsenz: Stunden nach Trainingsende, -1 = aus          // so viele Tage vor dem Event können Leiter sich nicht mehr selbst austragen
     ];
 }
 
@@ -255,6 +256,71 @@ function send_reminder_mails(array $ev): array
     return [$sent, $noMail];
 }
 
+/**
+ * Leiter, deren Gruppe die Präsenz noch nicht gemeldet hat: [leader_id => ['name' => …, 'groups' => [..]]].
+ * Ohne Gruppen: alle eingeplanten Leiter (Rolle «leiter»), solange niemand die Präsenz gemeldet hat.
+ */
+function presence_missing_leaders(array $ev, ?array $rep = null): array
+{
+    $rep ??= presence_report($ev);
+    $out = [];
+    foreach ($rep['missing'] as $g => $l) {
+        if ($l) {
+            $out[(int)$l['id']]['name'] = $l['name'];
+            $out[(int)$l['id']]['groups'][] = (int)$g;
+        } elseif ((int)$g === 0) {
+            $st = db()->prepare("SELECT l.id, l.name FROM leader_availability a JOIN leaders l ON l.id = a.leader_id WHERE a.event_id = ? AND a.status = 'yes' AND l.role = 'leiter'");
+            $st->execute([(int)$ev['id']]);
+            foreach ($st as $x) $out[(int)$x['id']] = ['name' => $x['name'], 'groups' => []];
+        }
+    }
+    return $out;
+}
+
+/** Leiter mit eingeschalteten Mitteilungen (Anzahl Geräte pro Leiter) */
+function leader_push_devices(array $leaderIds): array
+{
+    if (!$leaderIds) return [];
+    $st = db()->query('SELECT leader_id, COUNT(*) AS n FROM push_subs WHERE leader_id IN (' . implode(',', array_map('intval', $leaderIds)) . ') GROUP BY leader_id');
+    return array_map('intval', array_column($st->fetchAll(), 'n', 'leader_id'));
+}
+
+/**
+ * Push-Erinnerung an Leiter, die die Präsenz ihrer Gruppe noch nicht erfasst haben.
+ * $onlyLeader: nur diesen Leiter erinnern (Knopf beim Hauptleiter). Gibt die Anzahl Zustellungen zurück.
+ */
+function send_presence_push(array $ev, ?int $onlyLeader = null): int
+{
+    $pdo = db();
+    $id = (int)$ev['id'];
+    if ($onlyLeader === null) {
+        $pdo->prepare("UPDATE events SET presence_push_at = datetime('now', 'localtime') WHERE id = ?")->execute([$id]);
+    }
+    if (!push_available()) return 0;
+    $missing = presence_missing_leaders($ev);
+    if ($onlyLeader !== null) $missing = array_intersect_key($missing, [$onlyLeader => 1]);
+    if (!$missing) return 0;
+    $st = $pdo->query('SELECT * FROM push_subs WHERE leader_id IN (' . implode(',', array_keys($missing)) . ')');
+    $msgs = [];
+    foreach ($st as $s) {
+        $grp = array_filter($missing[(int)$s['leader_id']]['groups'] ?? []);
+        $msgs[] = [$s, [
+            'title' => '✅ Präsenz erfassen: ' . $ev['title'],
+            'body'  => fmt_date($ev['date']) . ($grp ? ' · Gruppe ' . implode(', ', $grp) : '') . '. Bitte noch kurz eintragen, wer da war. Danke!',
+            'url'   => base_url() . '/admin/event.php?id=' . $id . '&tab=praesenz',
+            'tag'   => 'praesenz-' . $id,
+        ]];
+    }
+    return push_send($msgs);
+}
+
+/** Ist die Push-Erinnerung an Leiter ohne Präsenz fällig? */
+function presence_push_due(array $ev, ?int $now = null): bool
+{
+    $h = workflow_settings()['presence_push'];
+    return $h >= 0 && $ev['status'] === 'open' && ($now ?? time()) >= event_end_ts($ev) + $h * 3600;
+}
+
 /** Ist die Erinnerung für dieses Event fällig (Zeitfenster vor Anmeldeschluss)? */
 function reminder_due(array $ev, ?int $now = null): bool
 {
@@ -295,6 +361,13 @@ function run_due_tasks(bool $force = false): array
             if (!reminder_due($ev)) continue;
             $n = send_reminder_push($ev);
             $log[] = "Push-Erinnerung {$ev['title']} {$ev['date']}: $n Mitteilungen";
+        }
+    }
+    if ($ws['presence_push'] >= 0) {
+        foreach ($pdo->query("SELECT * FROM events WHERE status = 'open' AND presence_push_at IS NULL AND closed_at IS NULL AND date <= date('now', 'localtime') AND date >= date('now', 'localtime', '-3 days')")->fetchAll() as $ev) {
+            if (!presence_push_due($ev)) continue;
+            $n = send_presence_push($ev);
+            $log[] = "Präsenz-Erinnerung Leiter {$ev['title']} {$ev['date']}: $n Mitteilungen";
         }
     }
     if ($ws['report_emails'] !== '') {

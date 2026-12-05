@@ -39,6 +39,7 @@ if (is_post()) {
         set_setting('reminder_mail', empty($_POST['reminder_mail']) ? '0' : '1');
         set_setting('reminder_push', empty($_POST['reminder_push']) ? '0' : '1');
         set_setting('lock_days', (string)max(0, min(30, (int)($_POST['lock_days'] ?? 7))));
+        set_setting('presence_push', (string)max(-1, min(24, (int)($_POST['presence_push'] ?? 1))));
         flash(trim((string)($_POST['report_emails'] ?? '')) !== '' && !$emails ? 'Gespeichert, aber die E-Mail-Adresse ist ungültig.' : 'Einstellungen gespeichert.');
     } elseif ($isAdmin && $a === 'cron_new') {
         set_setting('cron_key', '');
@@ -120,7 +121,10 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
   <input type="text" id="re" name="report_emails" value="<?= e($ws['report_emails']) ?>" placeholder="name@beispiel.ch, zweite@beispiel.ch" inputmode="email">
   <label for="rp">Senden</label>
   <select id="rp" name="report_hours"><?php foreach ([0, 1, 2, 3, 4, 6, 12, 24] as $h): ?><option value="<?= $h ?>" <?= $ws['report_hours'] === $h ? 'selected' : '' ?>><?= $h === 0 ? 'direkt nach Trainingsende' : "$h Stunden nach Trainingsende" ?></option><?php endforeach ?></select>
-  <p class="note">Die Liste enthält die anwesenden Kinder, kranke und verletzte Kinder und die Leiter. Fehlt die Präsenz einer Gruppe, steht das in der E-Mail und unter «Events» erscheint eine Aufgabe, um den Leiter per WhatsApp zu erinnern.</p>
+  <p class="note">Die Liste enthält die anwesenden Kinder, kranke und verletzte Kinder und die Leiter. Fehlt die Präsenz einer Gruppe, steht das in der E-Mail und unter «Events» erscheint eine Aufgabe, um den Leiter zu erinnern.</p>
+  <label for="pp">Leiter ohne Präsenz per Push erinnern</label>
+  <select id="pp" name="presence_push"><?php foreach ([-1, 0, 1, 2, 3, 6] as $h): ?><option value="<?= $h ?>" <?= $ws['presence_push'] === $h ? 'selected' : '' ?>><?= $h === -1 ? 'nicht automatisch' : ($h === 0 ? 'direkt nach Trainingsende' : "$h " . ($h === 1 ? 'Stunde' : 'Stunden') . ' nach Trainingsende') ?></option><?php endforeach ?></select>
+  <p class="note">Geht an Leiter, deren Gruppe noch keine Präsenz hat und die Mitteilungen eingeschaltet haben. Am besten vor dem Versand der Präsenzliste. Unter «Abschluss» beim Event geht es auch von Hand.</p>
   <label for="lk">Leiter können sich selbst austragen bis</label>
   <select id="lk" name="lock_days"><?php foreach ([0, 2, 3, 5, 7, 10, 14] as $d): ?><option value="<?= $d ?>" <?= $ws['lock_days'] === $d ? 'selected' : '' ?>><?= $d === 0 ? 'jederzeit (keine Sperre)' : "$d Tage vor dem Event" ?></option><?php endforeach ?></select>
   <p class="note">Danach geht nur noch «Abmeldung anfragen» mit Grund. Die Anfrage erscheint unter «Zu erledigen» und im Plan, dort annehmen oder ablehnen. Zusätzlich eintragen geht immer.</p>
