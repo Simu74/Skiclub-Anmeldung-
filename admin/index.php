@@ -10,13 +10,15 @@ if (has_role($me, 'admin')) {
 $isHead = has_role($me, 'hauptleiter');
 $pdo = db();
 
-// Ansicht: Hauptleiter sehen die Events der Woche, Leiter ihre eigenen Einsätze.
-// ?alle=kommend zeigt alle kommenden, ?alle=1 auch vergangene Events.
+// Ansicht: Hauptleiter sehen hier nur Entwürfe (freigegebene Events liegen unter «Plan»),
+// Leiter ihre eigenen Einsätze. ?alle=1 zeigt auch vergangene.
 $mode = (string)($_GET['alle'] ?? '');
 $showPast = $mode === '1';
 $where = [];
 if (!$showPast) $where[] = "e.date >= date('now', 'localtime')";
-if (!$isHead) {
+if ($isHead) {
+    $where[] = "e.status = 'draft'";
+} else {
     $where[] = "e.status <> 'draft'";
     // Leiter sehen nur Events, für die sie im Leiterplan eingetragen oder einer Gruppe zugeteilt sind
     $where[] = "(EXISTS (SELECT 1 FROM leader_availability a WHERE a.event_id = e.id AND a.leader_id = :me AND a.status = 'yes')
@@ -43,7 +45,7 @@ foreach ($tplByCat as $cid => $list) if (!isset(categories()[$cid])) $tplGroups[
 // Hauptleiter: nur die aktuelle Woche (Montag bis Sonntag). Ist sie leer, die Woche des nächsten Events.
 $weekLabel = '';
 $more = 0;
-if ($isHead && $mode === '' && $events) {
+if (false) { // Hauptleiter: Wochenansicht ist jetzt unter «Plan»
     [$from, $to] = week_of(date('Y-m-d'));
     $inWeek = array_values(array_filter($events, fn($e) => $e['date'] <= $to));
     if (!$inWeek) {
@@ -73,7 +75,7 @@ layout_head($isHead ? 'Events' : 'Einsätze', admin_nav(), 'index.php');
 </div>
 <?php endif ?>
 <?php if ($isHead): ?>
-<details class="card" <?= $events ? '' : 'open' ?>>
+<details class="card" id="neu" <?= !$events || isset($_GET['neu']) ? 'open' : '' ?>>
   <summary class="row between"><h3>+ Neues Event</h3><span class="note">aus Vorlage oder leer</span></summary>
   <div class="stack">
     <?php foreach ($tplGroups as $cname => $list): ?>
@@ -86,7 +88,8 @@ layout_head($isHead ? 'Events' : 'Einsätze', admin_nav(), 'index.php');
   </div>
 </details>
 <?php if ($openFeedback): ?><p class="note"><a href="families.php"><?= $openFeedback ?> offene Rückmeldungen der Leiter</a> zu Kindern</p><?php endif ?>
-<?php if ($weekLabel): ?><h2 class="month"><?= e($weekLabel) ?></h2><?php endif ?>
+<h2 class="month">Entwürfe<?= $events ? ' (' . count($events) . ')' : '' ?></h2>
+<p class="note">Entwürfe sehen nur die Hauptleiter. Nach dem Freigeben findest du das Event unter <a href="plan.php">Plan</a>, dort sind auch Anmeldungen, Gruppen, Kommunikation und Abschluss. Wird es zurückgezogen, ist es wieder hier.</p>
 <?php else: ?>
 <p class="note">Hier siehst du die Events, für die du in <a href="plan.php">Meine Planung</a> eingetragen bist oder eine Gruppe leitest.</p>
 <?php endif ?>
@@ -103,11 +106,19 @@ layout_head($isHead ? 'Events' : 'Einsätze', admin_nav(), 'index.php');
     <div><div class="count"><?= (int)$ev['n_leaders'] ?></div><div class="note">Leiter dabei</div></div>
   </div>
   <?php if ($ev['my_groups']): ?><p>Du leitest <b>Gruppe <?= e(str_replace(',', ', ', $ev['my_groups'])) ?></b>.</p><?php endif ?>
+  <?php if ($isHead && $ev['status'] === 'draft'): ?>
+  <div class="row">
+    <a class="btn ghost small" href="event_edit.php?id=<?= (int)$ev['id'] ?>">Bearbeiten</a>
+    <form method="post" action="event.php?id=<?= (int)$ev['id'] ?>"><?= csrf_field() ?><input type="hidden" name="action" value="status"><button class="btn small" name="status" value="open">Freigeben</button></form>
+    <a class="btn ghost small" href="event.php?id=<?= (int)$ev['id'] ?>">Öffnen</a>
+  </div>
+  <?php else: ?>
   <a class="btn ghost small" href="event.php?id=<?= (int)$ev['id'] ?>">Öffnen</a>
+  <?php endif ?>
 </article>
 <?php endforeach ?>
 <?php if (!$events): ?><div class="card"><p><?= $isHead
-    ? 'Keine kommenden Events. Erstelle oben eines aus einer Vorlage oder mehrere Termine als <a href="series.php">Serie</a>.'
+    ? 'Keine Entwürfe. Erstelle oben ein Event aus einer Vorlage oder mehrere Termine als <a href="series.php">Serie</a>.'
     : ($showPast ? 'Keine Einsätze gefunden.' : 'Im Moment bist du für keine kommenden Events eingetragen. Trag dich in <a href="plan.php">Meine Planung</a> ein.') ?></p></div><?php endif ?>
 
 <?php if ($more): ?><a class="btn ghost" href="?alle=kommend">Alle kommenden Events zeigen (<?= $more ?> weitere)</a><?php endif ?>

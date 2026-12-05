@@ -212,9 +212,11 @@ $files = event_files($id);
 $groups = event_groups($ev);
 $myGroups = array_keys(array_filter($groups, fn($g) => (int)$g['leader_id'] === (int)$me['id']));
 
-layout_head($ev['title'], admin_nav(), 'index.php');
+// Hauptleiter: Entwürfe gehören zu «Events», freigegebene/abgesagte Events zu «Plan»
+$home = $isHead && $ev['status'] !== 'draft' ? ['plan.php#e' . $id, 'Plan', 'plan.php'] : ['index.php', $isHead ? 'Events' : 'Einsätze', 'index.php'];
+layout_head($ev['title'], admin_nav(), $home[2]);
 ?>
-<div><p class="eyebrow"><a href="index.php"><?= $isHead ? 'Events' : 'Einsätze' ?></a> · <?= e(category_name($ev)) ?></p>
+<div><p class="eyebrow"><a href="<?= e($home[0]) ?>"><?= $home[1] ?></a> · <?= e(category_name($ev)) ?></p>
   <h1><?= e($ev['title']) ?></h1>
   <p class="date"><?= fmt_date($ev['date']) ?><?= $ev['time_text'] !== '' ? ' · ' . e($ev['time_text']) : '' ?> · Anmeldeschluss <?= fmt_deadline($ev['deadline']) ?></p></div>
 

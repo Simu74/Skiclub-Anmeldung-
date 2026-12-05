@@ -136,7 +136,7 @@ function migrate(PDO $pdo): void
             material TEXT NOT NULL DEFAULT '',
             details TEXT NOT NULL DEFAULT '',
             min_skill INTEGER NOT NULL DEFAULT 1,
-            deadline_days INTEGER NOT NULL DEFAULT 2,
+            deadline_days INTEGER NOT NULL DEFAULT -1,
             sort INTEGER NOT NULL DEFAULT 0
         );
         INSERT INTO event_templates (name, category_id, title, weekday, time_text, place, material, min_skill, sort) VALUES
@@ -387,6 +387,11 @@ function migrate_v2(PDO $pdo): void
             $ins->execute([$ch, $key, $name, $subj, $body, $i + 1]);
         }
     }
+    // Anmeldeschluss nach Regel (Simon 05.12.2026): alle Vorlagen auf «automatisch» (-1) umstellen, einmalig
+    if (!$pdo->query("SELECT value FROM settings WHERE key = 'deadline_rule'")->fetchColumn()) {
+        $pdo->exec("UPDATE event_templates SET deadline_days = -1");
+        $pdo->exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('deadline_rule', '1')");
+    }
     // Vorlagen aus «Treffpunkte und Zeiten» einmalig anlegen (gelöschte kommen nicht wieder)
     $seeded = $pdo->query("SELECT value FROM settings WHERE key = 'seed_treffpunkte'")->fetchColumn();
     if (!$seeded) {
@@ -413,7 +418,7 @@ function migrate_v2(PDO $pdo): void
         foreach ($rows as [$name, $place, $wd, $time, $meet, $pick]) {
             $exists->execute([$name]);
             if ($exists->fetchColumn()) continue;
-            $ins->execute([$name, $onCat, 'On Snow ' . $place, $wd, $time, $place, $meet, $pick, $mat, $wd === 3 ? 1 : 2, ++$sort]);
+            $ins->execute([$name, $onCat, 'On Snow ' . $place, $wd, $time, $place, $meet, $pick, $mat, -1, ++$sort]);
         }
         $pdo->exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('seed_treffpunkte', '1')");
         $pdo->commit();

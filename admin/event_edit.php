@@ -16,6 +16,7 @@ function next_weekday(int $dow): string
 }
 
 $id = (int)($_GET['id'] ?? 0);
+$t = ['deadline_days' => -1];
 if ($id) {
     $st = $pdo->prepare('SELECT * FROM events WHERE id = ?');
     $st->execute([$id]);
@@ -24,8 +25,14 @@ if ($id) {
     $st = $pdo->prepare('SELECT * FROM event_templates WHERE id = ?');
     $st->execute([(int)($_GET['vorlage'] ?? 0)]);
     $t = $st->fetch() ?: ['category_id' => array_key_first($cats), 'title' => '', 'weekday' => 6, 'time_text' => '', 'place' => '', 'meeting' => '', 'pickup' => '',
-        'material' => '', 'details' => '', 'min_skill' => 1, 'deadline_days' => 2];
-    $ev = event_from_template($t, next_weekday((int)$t['weekday']));
+        'material' => '', 'details' => '', 'min_skill' => 1, 'deadline_days' => -1];
+    // Nächster Termin am Wochentag der Vorlage, dessen Anmeldeschluss noch nicht vorbei ist
+    $day = next_weekday((int)$t['weekday']);
+    $ev = event_from_template($t, $day);
+    for ($i = 0; $i < 3 && strtotime($ev['deadline']) < time(); $i++) {
+        $day = date('Y-m-d', strtotime('+7 days', strtotime($day)));
+        $ev = event_from_template($t, $day);
+    }
 }
 
 $error = '';
@@ -52,6 +59,7 @@ if (is_post()) {
         $ev = array_merge($ev, $data);
     } else {
         $cols = array_keys($data);
+        $isNew = !$id;
         if ($id) {
             $set = implode(', ', array_map(fn($c) => "$c = :$c", $cols));
             $pdo->prepare("UPDATE events SET $set WHERE id = :id")->execute($data + ['id' => $id]);
@@ -64,18 +72,23 @@ if (is_post()) {
             flash('Gespeichert und freigegeben. Die Einladung für WhatsApp ist bereit.');
             redirect('event.php?id=' . $id . '&tab=whatsapp&vorlage=einladung');
         }
-        flash('Event gespeichert.');
-        redirect('event.php?id=' . $id);
+        if (!$isNew) {
+            flash('Event gespeichert.');
+            redirect('event.php?id=' . $id);
+        }
+        // Neues Event: direkt zurück zu «Neues Event», damit gleich das nächste erstellt werden kann
+        flash('Entwurf «' . $data['title'] . '» am ' . fmt_date($data['date']) . ' gespeichert. Jetzt das nächste Event erstellen oder unten freigeben.');
+        redirect('index.php?neu=1');
     }
 }
 
 layout_head($id ? 'Event bearbeiten' : 'Neues Event', admin_nav(), 'index.php');
 ?>
 <div><p class="eyebrow"><?= $id ? 'Event bearbeiten' : 'Neues Event (Entwurf)' ?></p><h1><?= e($ev['title'] !== '' ? $ev['title'] : 'Neues Event') ?></h1></div>
-<form method="post" class="card stack"><?= csrf_field() ?>
+<form method="post" class="card stack" data-deadline-rule="<?= (int)($t['deadline_days'] ?? -1) ?>"><?= csrf_field() ?>
   <?php if ($error): ?><p class="error"><?= e($error) ?></p><?php endif ?>
   <label for="category_id">Kategorie</label>
-  <select id="category_id" name="category_id"><?php foreach ($cats as $c): ?><option value="<?= (int)$c['id'] ?>" <?= (int)$ev['category_id'] === (int)$c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?></option><?php endforeach ?></select>
+  <select id="category_id" name="category_id"><?php foreach ($cats as $c): ?><option value="<?= (int)$c['id'] ?>" data-kind="<?= e($c['kind']) ?>" <?= (int)$ev['category_id'] === (int)$c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?></option><?php endforeach ?></select>
   <label for="title">Titel</label><input type="text" id="title" name="title" value="<?= e($ev['title']) ?>" required>
   <label for="date">Datum</label><input type="date" id="date" name="date" value="<?= e($ev['date']) ?>" required>
   <label for="time_text">Zeit</label><input type="text" id="time_text" name="time_text" value="<?= e($ev['time_text']) ?>" placeholder="14:00–16:00">
@@ -95,6 +108,7 @@ layout_head($id ? 'Event bearbeiten' : 'Neues Event', admin_nav(), 'index.php');
   <textarea id="details" name="details" rows="7" placeholder="z.B. Programm, Startliste, Kosten, Anfahrt …"><?= e($ev['details']) ?></textarea>
   <p class="note">Formatierung wie in WhatsApp: *fett*, _kursiv_, Zeilen mit «- » werden zur Aufzählung, Links sind klickbar. Ausschreibungen als PDF können Sie nach dem Speichern anhängen.</p>
   <label for="deadline">Anmeldeschluss</label><input type="datetime-local" id="deadline" name="deadline" value="<?= e(str_replace(' ', 'T', substr($ev['deadline'], 0, 16))) ?>" required>
+  <p class="note">Wird automatisch gesetzt: Samstag/Sonntag zwei Tage vorher, Mittwoch am Dienstag, Rennen am Mittwoch vorher, jeweils 20:00. Kann geändert werden.</p>
   <label for="min_skill">Wer darf sich anmelden?</label>
   <select id="min_skill" name="min_skill"><?php foreach (skills() as $k => $v): ?><option value="<?= $k ?>" <?= (int)$ev['min_skill'] === $k ? 'selected' : '' ?>><?= $k === 1 ? 'Alle Kinder' : 'Ab Stufe ' . e($v) ?></option><?php endforeach ?></select>
   <label for="info">Kurzinfo (z.B. «Findet statt, wir gehen biken»)</label><input type="text" id="info" name="info" value="<?= e($ev['info']) ?>">

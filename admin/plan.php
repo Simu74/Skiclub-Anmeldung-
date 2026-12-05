@@ -158,10 +158,12 @@ if (isset($_GET['export']) || isset($_GET['druck'])) {
     exit;
 }
 
-$where = ["e.status <> 'cancelled'"];
+// Hauptleiter sehen auch abgesagte Events (alle Funktionen der freigegebenen Events sind hier)
+$where = [$isHead ? '1 = 1' : "e.status <> 'cancelled'"];
 $where[] = $showPast ? 'e.date >= :from' : "e.date >= date('now', 'localtime')";
 $sql = "SELECT e.*,
-    (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id AND r.status = 'in') AS n_in
+    (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id AND r.status = 'in') AS n_in,
+    (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id AND r.status = 'out') AS n_out
   FROM events e WHERE " . implode(' AND ', $where) . ' ORDER BY e.date, e.time_text';
 $st = $pdo->prepare($sql);
 $st->execute($showPast ? ['from' => (season_year() - 1) . '-07-01'] : []);
@@ -195,6 +197,7 @@ foreach ($events as $a) {
 $missing = [];
 $mineCount = 0;
 foreach ($events as $ev) {
+    if ($ev['status'] === 'cancelled') continue;
     $yes = array_filter($plan[$ev['id']] ?? [], fn($r) => $r['status'] === 'yes');
     $need = leaders_needed($ev);
     if ($need !== null && count($yes) < $need) {
@@ -268,12 +271,26 @@ foreach ($secEvents as $ev):
     <span class="need <?= $state ?>" title="eingetragen / benötigt"><?= count($yes) ?><?= $need !== null ? '/' . $need : '' ?></span>
   </div>
   <p class="note">
-    <?php if ($ev['status'] === 'draft'): ?><span class="pill draft">Entwurf</span> <?php endif ?>
+    <?php if ($ev['status'] === 'draft'): ?><span class="pill draft">Entwurf</span> <?php elseif ($isHead && ($ev['status'] === 'cancelled' || $ev['closed_at'])): ?><span class="pill <?= e($ev['status']) ?>"><?= $ev['closed_at'] ? 'Abgeschlossen' : EVENT_STATUS[$ev['status']] ?></span> <?php endif ?>
     <?= $yes ? 'Leiter: ' . e(implode(', ', array_column($yes, 'name'))) : 'Noch niemand eingetragen.' ?>
     <?php if ($need === null): ?> · Bedarf offen<?php elseif ($state === 'short'): ?> · <b class="warnline"><?= $need - count($yes) ?> fehlen</b><?php endif ?>
     <?php if ($ev['n_in']): ?> · <?= (int)$ev['n_in'] ?> Kinder<?php endif ?>
   </p>
-  <?php if ($isHead): $freeNames = array_values(array_intersect_key($leaderName, array_diff_key($availBy[$ev['date']] ?? [], $yes))); ?>
+  <?php if ($isHead && $ev['status'] !== 'draft'): $eu = 'event.php?id=' . (int)$ev['id'] . '&tab='; ?>
+  <div class="row stats">
+    <div><div class="count"><?= (int)$ev['n_in'] ?></div><div class="note">angemeldet</div></div>
+    <div><div class="count"><?= (int)$ev['n_out'] ?></div><div class="note">abgemeldet</div></div>
+    <div><div class="count"><?= count($yes) ?></div><div class="note">Leiter dabei</div></div>
+  </div>
+  <div class="seg evlinks">
+    <a class="segbtn" href="<?= $eu ?>anmeldungen">Anmeldungen</a>
+    <a class="segbtn" href="<?= $eu ?>gruppen">Gruppen</a>
+    <a class="segbtn" href="<?= $eu ?>whatsapp">Kommunikation</a>
+    <a class="segbtn" href="<?= $eu ?>praesenz">Präsenz</a>
+    <a class="segbtn" href="<?= $eu ?>abschluss">Abschluss</a>
+  </div>
+  <?php endif ?>
+  <?php if ($isHead && $ev['status'] !== 'cancelled'): $freeNames = array_values(array_intersect_key($leaderName, array_diff_key($availBy[$ev['date']] ?? [], $yes))); ?>
     <p class="note"><?= $freeNames ? 'Verfügbar laut Kalender: <b>' . e(implode(', ', $freeNames)) . '</b>' : 'Laut Kalender ist sonst niemand verfügbar.' ?></p>
   <?php endif ?>
   <?php if ($leads && $closed): ?>
@@ -284,7 +301,7 @@ foreach ($secEvents as $ev):
     <button class="tbtn yes" name="status" value="<?= $my === 'yes' ? 'clear' : 'yes' ?>" aria-pressed="<?= $my === 'yes' ? 'true' : 'false' ?>" <?= $myBusy && $my !== 'yes' ? 'disabled' : '' ?>>✓ Ich leite</button>
     <button class="tbtn no" name="status" value="<?= $my === 'no' ? 'clear' : 'no' ?>" aria-pressed="<?= $my === 'no' ? 'true' : 'false' ?>">✗ Kann nicht</button>
   </form><?php endif ?>
-  <?php if ($isHead): ?>
+  <?php if ($isHead && $ev['status'] !== 'cancelled'): ?>
   <details class="edit"><summary class="btn ghost small">Leiter ergänzen / streichen · Bedarf<?= $no ? ' · ' . count($no) . ' kann nicht' : '' ?></summary>
     <div class="stack">
       <?php foreach ($yes as $lid => $r): ?>

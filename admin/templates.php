@@ -54,7 +54,7 @@ if (is_post()) {
                 'material'      => trim((string)$_POST['material']),
                 'details'       => trim(mb_substr((string)$_POST['details'], 0, 5000)),
                 'min_skill'     => skill_clamp((int)$_POST['min_skill']),
-                'deadline_days' => max(0, min(30, (int)$_POST['deadline_days'])),
+                'deadline_days' => max(-1, min(30, (int)$_POST['deadline_days'])),
             ];
             if ($data['name'] === '' || $data['title'] === '') {
                 flash('Bitte Name der Vorlage und Titel ausfüllen.');
@@ -81,7 +81,7 @@ if (is_post()) {
 $cats = categories();
 $tpls = $pdo->query('SELECT * FROM event_templates ORDER BY sort, name')->fetchAll();
 $blank = ['id' => 0, 'name' => '', 'category_id' => array_key_first($cats), 'title' => '', 'weekday' => 6, 'time_text' => '', 'place' => '', 'meeting' => '', 'pickup' => '',
-    'material' => '', 'details' => '', 'min_skill' => 1, 'deadline_days' => 2];
+    'material' => '', 'details' => '', 'min_skill' => 1, 'deadline_days' => -1];
 
 function tpl_form(array $t, array $cats): void
 {
@@ -107,7 +107,7 @@ function tpl_form(array $t, array $cats): void
         <span class="stack grow"><label for="<?= $p ?>s">Wer darf sich anmelden?</label>
           <select id="<?= $p ?>s" name="min_skill"><?php foreach (skills() as $k => $v): ?><option value="<?= $k ?>" <?= (int)$t['min_skill'] === $k ? 'selected' : '' ?>><?= $k === 1 ? 'Alle Kinder' : 'Ab ' . e($v) ?></option><?php endforeach ?></select></span>
         <span class="stack grow"><label for="<?= $p ?>a">Anmeldeschluss</label>
-          <select id="<?= $p ?>a" name="deadline_days"><?php foreach ([0, 1, 2, 3, 4, 5, 7, 10, 14, 21] as $dd): ?><option value="<?= $dd ?>" <?= (int)$t['deadline_days'] === $dd ? 'selected' : '' ?>><?= $dd === 0 ? 'am selben Tag' : $dd . ' Tage vorher' ?>, 20:00</option><?php endforeach ?></select></span>
+          <select id="<?= $p ?>a" name="deadline_days"><option value="-1" <?= (int)$t['deadline_days'] < 0 ? 'selected' : '' ?>>Automatisch: Sa/So 2 Tage vorher, Mi am Di, Rennen am Mi vorher</option><?php foreach ([0, 1, 2, 3, 4, 5, 7, 10, 14, 21] as $dd): ?><option value="<?= $dd ?>" <?= (int)$t['deadline_days'] === $dd ? 'selected' : '' ?>><?= $dd === 0 ? 'am selben Tag' : $dd . ' Tage vorher' ?>, 20:00</option><?php endforeach ?></select></span>
       </div>
       <button class="btn small"><?= $t['id'] ? 'Vorlage speichern' : 'Vorlage erstellen' ?></button>
     </form>
