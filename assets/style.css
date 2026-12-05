@@ -246,3 +246,8 @@ h2.inline { display: inline; }
 .calday.past { opacity: .4; cursor: default; }
 .calday:has(input:focus-visible) { outline: 3px solid var(--accent); }
 .btn.sticky { position: sticky; bottom: 90px; z-index: 5; }
+
+/* Eltern «Meine Kinder»: Angaben zum Aufklappen */
+.kidcard details.fold { background: var(--bg, transparent); }
+details.fold.card-like { margin-bottom: 4px; }
+details.fold .famname .note { white-space: normal; }
