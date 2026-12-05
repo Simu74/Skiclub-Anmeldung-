@@ -529,10 +529,12 @@ if ($events) {
   if ($todo): $rh = workflow_settings()['reminder_hours']; ?>
   <div class="card stack todo parenttodo">
     <h2>📝 Zu erledigen<?= count($todo) > 1 ? ' (' . count($todo) . ')' : '' ?></h2>
-    <?php foreach ($todo as $t): $left = strtotime($t['deadline']) - time(); $urgent = $left <= $rh * 3600; ?>
+    <?php foreach ($todo as $ti => $t): $left = strtotime($t['deadline']) - time(); $urgent = $left <= $rh * 3600;
+      if ($ti === 3): ?><details class="moretodo"><summary class="linkbtn">+ <?= count($todo) - 3 ?> weitere anzeigen</summary><div class="stack"><?php endif ?>
       <a class="todoitem<?= $urgent ? ' urgent' : '' ?>" href="#e<?= (int)$t['id'] ?>"><span><b><?= e($t['title']) ?></b> <span class="note"><?= fmt_date($t['date']) ?></span><br>
         <?= $urgent ? '⏰ ' : '' ?>Bitte an- oder abmelden bis <b><?= fmt_deadline($t['deadline']) ?></b><?= $left < 86400 ? ' (noch ' . max(1, (int)ceil($left / 3600)) . ' Std.)' : '' ?></span><span aria-hidden="true">›</span></a>
     <?php endforeach ?>
+    <?php if (count($todo) > 3): ?></div></details><?php endif ?>
   </div>
   <?php endif ?>
   <?php install_card(parent_link($parent), true); ?>
@@ -549,7 +551,10 @@ if ($events) {
     <div class="card"><p>Im Moment sind keine Trainings ausgeschrieben.</p></div>
   <?php endif ?>
 
-  <?php foreach ($events as $ev):
+  <?php $nShow = 3; foreach ($events as $evIdx => $ev):
+      if ($evIdx === $nShow): ?>
+  <details class="moreevents" id="weitere"><summary class="btn ghost">Weitere Events (<?= count($events) - $nShow ?>)</summary><div class="stack">
+  <?php endif;
       $r = $regs[$ev['id']] ?? [];
       $mineIn = array_filter($kids, fn($k) => ($r[$k['id']]['status'] ?? '') === 'in');
       $mineOut = array_filter($kids, fn($k) => ($r[$k['id']]['status'] ?? '') === 'out');
@@ -652,6 +657,7 @@ if ($events) {
     <?php endif ?>
   </article>
   <?php endforeach ?>
+  <?php if (count($events) > $nShow): ?></div></details><?php endif ?>
   <?php $nr = array_values(array_filter(race_calendar(), fn($r) => $r['status'] !== 'cancelled' && $r['date'] >= date('Y-m-d')));
   if ($nr): ?>
   <a class="card racelink" href="<?= e($self) ?>&amp;view=rennen"><span class="racelinkicon" aria-hidden="true">🏁</span>

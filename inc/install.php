@@ -51,13 +51,13 @@ function install_card(string $link, bool $prompt = false, bool $formal = true): 
     </ol>
   </div>
   <div data-istate="desktop" hidden>
-    <p><?= $du ? 'Öffne' : 'Öffnen Sie' ?> diesen Link auf dem Handy, dann erscheint hier die Anleitung:</p>
+    <p><?= $du ? 'Scanne' : 'Scannen Sie' ?> den Code mit der Handy-Kamera oder <?= $du ? 'schick dir' : 'schicken Sie sich' ?> den Link aufs Handy. Dort erscheint dann die Anleitung.</p>
+    <?= qr_svg($link, 'QR-Code mit dem Link') ?>
   </div>
   <div class="row nowrap" data-istate="inapp desktop" hidden>
     <input type="text" id="instlink" class="grow linkfield" value="<?= e($link) ?>" readonly aria-label="Link">
     <button type="button" class="btn ghost small" data-copy="instlink">Kopieren</button>
   </div>
-  <div data-istate="done" hidden><p>✓ Die App ist auf diesem Gerät installiert.</p></div>
 </div>
 <?php
 }

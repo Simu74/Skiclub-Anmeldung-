@@ -321,6 +321,7 @@ layout_head($isAdmin ? 'Familien' : 'Kinder einstufen', admin_nav(), settings_ho
     </div>
   </div>
   <?php endforeach ?>
+  <?php if ($isAdmin && $fps): ?><a class="btn ghost small" href="qr.php?family=<?= (int)$f['id'] ?>">▦ QR-Code zum Ausdrucken</a><?php endif ?>
 
   <?php if ($kidF || $famF):
       $sum = field_summary($famF, extra_values($f['extra']));

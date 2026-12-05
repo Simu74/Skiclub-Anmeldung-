@@ -282,16 +282,21 @@ layout_head($ev['title'], admin_nav(), $home[2]);
     <?php if ($ev['status'] === 'open'): ?><button class="btn small red" name="status" value="cancelled">Absagen</button><?php endif ?>
     <?php if ($ev['status'] !== 'draft'): ?><button class="btn ghost small" name="status" value="draft">Zurückziehen &amp; bearbeiten</button><?php endif ?>
   </form>
-  <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="info">
-    <label for="info" class="note">Kurzinfo für Eltern (oben auf der Eltern-Seite)</label>
-    <div class="row nowrap"><input type="text" id="info" name="info" value="<?= e($ev['info']) ?>" placeholder="z.B. Findet statt. Indoor wegen Regen."><button class="btn ghost small">Speichern</button></div>
-  </form>
+  <?php if ($ev['info'] !== ''): ?><p class="note">💬 Kurzinfo für Eltern: <b><?= e($ev['info']) ?></b></p><?php endif ?>
 </div>
 <?php endif ?>
 
-<?php if ($ev['place'] !== '' || $ev['meeting'] !== '' || $ev['material'] !== '' || $ev['details'] !== '' || $files): ?>
-<details class="card" <?= $isHead ? '' : 'open' ?>><summary><b>Infos &amp; Anhänge</b></summary>
+<?php $hasInfos = $ev['place'] !== '' || $ev['meeting'] !== '' || $ev['material'] !== '' || $ev['details'] !== '' || $files;
+if ($hasInfos || $isHead): ?>
+<details class="card"<?= $isHead ? '' : ' open' ?>><summary><b><?= $isHead ? 'Kurzinfo, Infos &amp; Anhänge' : 'Infos &amp; Anhänge' ?></b><?= $isHead && $files ? ' <span class="note">(📎 ' . count($files) . ')</span>' : '' ?></summary>
   <div class="stack">
+    <?php if ($isHead): ?>
+    <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="info">
+      <label for="info">Kurzinfo für Eltern <span class="note">(oben auf der Eltern-Seite)</span></label>
+      <div class="row nowrap"><input type="text" id="info" name="info" value="<?= e($ev['info']) ?>" placeholder="z.B. Findet statt. Indoor wegen Regen."><button class="btn ghost small">Speichern</button></div>
+    </form>
+    <?php endif ?>
+    <?php if ($hasInfos): ?>
     <dl class="meta">
       <?php if ($ev['place'] !== ''): ?><dt>Ort</dt><dd><?= e($ev['place']) ?></dd><?php endif ?>
       <?php if ($ev['meeting'] !== ''): ?><dt>Treffpunkt</dt><dd><?= e($ev['meeting']) ?></dd><?php endif ?>
@@ -299,6 +304,7 @@ layout_head($ev['title'], admin_nav(), $home[2]);
       <?php if ($ev['material'] !== ''): ?><dt>Mitnehmen</dt><dd><?= e($ev['material']) ?></dd><?php endif ?>
     </dl>
     <?php if ($ev['details'] !== ''): ?><?= format_text($ev['details']) ?><?php endif ?>
+    <?php endif ?>
     <?php foreach ($files as $f): ?>
       <div class="row between nowrap"><a class="file" href="../download.php?id=<?= (int)$f['id'] ?>" target="_blank" rel="noopener">📎 <?= e($f['orig_name']) ?></a>
         <span class="note"><?= fmt_size((int)$f['size']) ?></span>
@@ -309,17 +315,9 @@ layout_head($ev['title'], admin_nav(), $home[2]);
         <label for="file" class="sr">Anhang</label>
         <input type="file" id="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" required class="grow">
         <button class="btn ghost small">Hochladen</button></form>
-      <p class="note">Z.B. Ausschreibung als PDF. Max. 10 MB. Eltern sehen Anhänge, sobald das Event freigegeben ist.</p>
+      <p class="note">Anhang z.B. Ausschreibung als PDF, Bilder, Word oder Excel, max. 10 MB. Eltern sehen Anhänge, sobald das Event freigegeben ist.</p>
     <?php endif ?>
   </div>
-</details>
-<?php elseif ($isHead): ?>
-<details class="card"><summary><b>Anhang hinzufügen</b> <span class="note">(z.B. Ausschreibung)</span></summary>
-  <form method="post" enctype="multipart/form-data" class="row"><?= csrf_field() ?><input type="hidden" name="action" value="upload">
-    <label for="file" class="sr">Anhang</label>
-    <input type="file" id="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" required class="grow">
-    <button class="btn ghost small">Hochladen</button></form>
-  <p class="note">PDF, Bilder, Word oder Excel, max. 10 MB.</p>
 </details>
 <?php endif ?>
 
