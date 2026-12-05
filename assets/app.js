@@ -9,7 +9,7 @@
   });
 
   // Auswahllisten speichern sofort (Gruppe wechseln, Leiter, Stufe)
-  document.querySelectorAll('select[data-autosubmit]').forEach(function (s) {
+  document.querySelectorAll('select[data-autosubmit], input[data-autosubmit]').forEach(function (s) {
     s.addEventListener('change', function () { s.form.submit(); });
   });
 

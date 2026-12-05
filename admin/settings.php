@@ -47,7 +47,8 @@ if (is_post()) {
         flash('Neuer Schlüssel erstellt. Bitte die Adresse der geplanten Aufgabe anpassen.');
     } elseif ($isAdmin && $a === 'logo') {
         $f = $_FILES['logo'] ?? null;
-        $target = $config['data_dir'] . '/logo.png';
+        $role = (string)($_POST['role'] ?? '');
+        $target = isset(APP_ROLES[$role]) ? role_logo_file($role) : $config['data_dir'] . '/logo.png';
         if (!$f || $f['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($f['tmp_name'])) {
             flash('Bitte eine Bilddatei auswählen.');
         } elseif ($f['size'] > 5 * 1024 * 1024) {
@@ -64,11 +65,15 @@ if (is_post()) {
             imagesavealpha($out, true);
             imagecopyresampled($out, $img, 0, 0, 0, 0, imagesx($out), imagesy($out), $w, $h);
             imagepng($out, $target);
-            flash('Logo gespeichert. Auf dem Handy den Link neu zum Home-Bildschirm hinzufügen, damit das neue Symbol erscheint.');
+            flash((isset(APP_ROLES[$role]) ? 'Logo für ' . APP_ROLES[$role]['label'] : 'Klub-Logo') . ' gespeichert. Auf dem Handy die App neu zum Home-Bildschirm hinzufügen, damit das neue Symbol erscheint.');
         }
     } elseif ($isAdmin && $a === 'logo_reset') {
-        @unlink($config['data_dir'] . '/logo.png');
-        flash('Standard-Symbol wird wieder verwendet.');
+        $role = (string)($_POST['role'] ?? '');
+        @unlink(isset(APP_ROLES[$role]) ? role_logo_file($role) : $config['data_dir'] . '/logo.png');
+        flash(isset(APP_ROLES[$role]) ? 'Für ' . APP_ROLES[$role]['label'] . ' gilt wieder das Klub-Logo mit Rollen-Band.' : 'Standard-Symbol wird wieder verwendet.');
+    } elseif ($isAdmin && $a === 'role_badges') {
+        set_setting('role_badges', empty($_POST['role_badges']) ? '0' : '1');
+        flash('Gespeichert.');
     }
     redirect('settings.php');
 }
@@ -162,13 +167,35 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
 </div>
 
 <?php if ($isAdmin): $hasLogo = is_file($config['data_dir'] . '/logo.png'); ?>
-<form method="post" enctype="multipart/form-data" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="logo">
-  <div class="row between"><h3>Logo für den Home-Bildschirm</h3><img src="../icon.php?s=192&amp;v=<?= e(icon_version()) ?>" alt="Aktuelles Symbol" width="56" height="56" class="appicon"></div>
-  <p class="note">Erscheint, wenn Eltern oder Leiter den Link auf dem iPhone oder Android-Handy zum Home-Bildschirm hinzufügen. Am besten ein quadratisches PNG, mindestens 512×512 Pixel.</p>
-  <label for="logo" class="sr">Logo</label><input type="file" id="logo" name="logo" accept="image/png,image/jpeg" required>
-  <button class="btn ghost small">Logo hochladen</button>
-</form>
-<?php if ($hasLogo): ?><form method="post" class="card"><?= csrf_field() ?><input type="hidden" name="action" value="logo_reset"><button class="linkbtn">Eigenes Logo entfernen (Standard-Symbol verwenden)</button></form><?php endif ?>
+<section class="card stack" id="logos">
+  <h3>Logos für den Home-Bildschirm</h3>
+  <p class="note">Jede Rolle hat ihr eigenes Symbol und ihren eigenen Namen auf dem Handy. Standard: Klub-Logo mit farbigem Band (Eltern grün, Leiter blau, Hauptleiter orange, Admin rot). Zum Ändern auf ein Symbol tippen und ein eigenes Bild hochladen.</p>
+  <div class="logogrid">
+    <?php foreach (APP_ROLES as $rk => $ri): $own = is_file(role_logo_file($rk)); ?>
+    <details class="logobox">
+      <summary><img src="../icon.php?s=192&amp;r=<?= $rk ?>&amp;v=<?= e(icon_version($rk)) ?>" alt="Symbol <?= e($ri['label']) ?>" width="72" height="72" class="appicon">
+        <b><?= e($ri['label']) ?></b><span class="note"><?= e($ri['short']) ?><?= $own ? ' · eigenes Bild' : '' ?></span></summary>
+      <form method="post" enctype="multipart/form-data" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="logo"><input type="hidden" name="role" value="<?= $rk ?>">
+        <label for="logo-<?= $rk ?>" class="sr">Logo <?= e($ri['label']) ?></label><input type="file" id="logo-<?= $rk ?>" name="logo" accept="image/png,image/jpeg" required>
+        <button class="btn ghost small">Hochladen</button></form>
+      <?php if ($own): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="logo_reset"><input type="hidden" name="role" value="<?= $rk ?>"><button class="linkbtn">Eigenes Bild entfernen</button></form><?php endif ?>
+    </details>
+    <?php endforeach ?>
+  </div>
+  <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="role_badges">
+    <label class="switch"><span><b>Farbiges Rollen-Band</b><br><span class="note">auf dem Klub-Logo, wenn für die Rolle kein eigenes Bild hochgeladen ist</span></span>
+      <input type="checkbox" name="role_badges" value="1" <?= setting('role_badges', '1') === '1' ? 'checked' : '' ?> data-autosubmit></label>
+  </form>
+  <details class="logobox">
+    <summary><img src="../icon.php?s=192&amp;v=<?= e(icon_version()) ?>" alt="Klub-Logo" width="56" height="56" class="appicon"><span><b>Klub-Logo</b><br><span class="note"><?= $hasLogo ? 'eigenes Bild' : 'Standard' ?> · Grundlage für alle Rollen. Tippen zum Ändern.</span></span></summary>
+    <form method="post" enctype="multipart/form-data" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="logo">
+      <p class="note">Am besten ein quadratisches PNG, mindestens 512×512 Pixel.</p>
+      <label for="logo" class="sr">Klub-Logo</label><input type="file" id="logo" name="logo" accept="image/png,image/jpeg" required>
+      <button class="btn ghost small">Klub-Logo hochladen</button></form>
+    <?php if ($hasLogo): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="logo_reset"><button class="linkbtn">Eigenes Klub-Logo entfernen</button></form><?php endif ?>
+  </details>
+  <p class="note">Wer die App schon auf dem Home-Bildschirm hat, sieht ein neues Symbol erst, wenn er sie neu hinzufügt.</p>
+</section>
 <?php endif ?>
 
 <div class="card stack">
