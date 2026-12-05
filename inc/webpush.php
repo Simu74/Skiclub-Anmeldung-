@@ -237,11 +237,6 @@ function push_leader_subs(string $where, array $params, string $title, string $b
     });
 }
 
-function push_to_heads(string $title, string $body, string $path, string $tag): void
-{
-    push_leader_subs("l.role = 'hauptleiter'", [], $title, $body, $path, $tag);
-}
-
 function push_to_leader(int $leaderId, string $title, string $body, string $path, string $tag): void
 {
     push_leader_subs('l.id = ?', [$leaderId], $title, $body, $path, $tag);
@@ -300,9 +295,7 @@ function push_card(array $auth, bool $prompt = false): void
 {
     if (!push_available()) return;
     $attrs = isset($auth['f']) ? 'data-f="' . e($auth['f']) . '"' : 'data-csrf="' . e($auth['csrf']) . '"';
-    $head = !isset($auth['f']) && has_role(current_leader(), 'hauptleiter');
-    $who = isset($auth['f']) ? 'neue Trainings und Rennen freigegeben sind'
-        : ($head ? 'ein Leiter eine Abmeldung anfragt' : 'Events freigegeben sind oder du für eine Gruppe eingeplant wirst');
+    $who = isset($auth['f']) ? 'neue Trainings und Rennen freigegeben sind' : 'Events freigegeben sind oder du für eine Gruppe eingeplant wirst';
     ?>
 <div class="card stack pushcard" data-push="<?= $prompt ? 'prompt' : 'settings' ?>" <?= $attrs ?> hidden>
   <div class="row between nowrap"><h3>🔔 Mitteilungen</h3><?php if ($prompt): ?><button type="button" class="linkbtn note" data-push-dismiss>Später</button><?php endif ?></div>

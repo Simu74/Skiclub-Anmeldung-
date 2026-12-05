@@ -71,7 +71,7 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
 ?>
 <div><p class="eyebrow"><?= e($me['name']) ?> · <?= e(ROLES[$me['role']]) ?></p><h1>Einstellungen</h1></div>
 
-<?php if (!$isAdmin) push_card(['csrf' => csrf_token()]); ?>
+<?php if (leads($me)) push_card(['csrf' => csrf_token()]); // Push nur für Leiter und Eltern ?>
 <?php if (leads($me)): ?>
 <div class="card stack">
   <h3>Mein Plan drucken</h3>
@@ -120,7 +120,7 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
   <p class="note">Die Liste enthält die anwesenden Kinder, kranke und verletzte Kinder und die Leiter. Fehlt die Präsenz einer Gruppe, steht das in der E-Mail und unter «Events» erscheint eine Aufgabe, um den Leiter per WhatsApp zu erinnern.</p>
   <label for="lk">Leiter können sich selbst austragen bis</label>
   <select id="lk" name="lock_days"><?php foreach ([0, 2, 3, 5, 7, 10, 14] as $d): ?><option value="<?= $d ?>" <?= $ws['lock_days'] === $d ? 'selected' : '' ?>><?= $d === 0 ? 'jederzeit (keine Sperre)' : "$d Tage vor dem Event" ?></option><?php endforeach ?></select>
-  <p class="note">Danach geht nur noch «Abmeldung anfragen» mit Grund. Du bekommst eine Mitteilung und einen Eintrag unter «Zu erledigen» und kannst annehmen oder ablehnen. Zusätzlich eintragen geht immer.</p>
+  <p class="note">Danach geht nur noch «Abmeldung anfragen» mit Grund. Die Anfrage erscheint unter «Zu erledigen» und im Plan, dort annehmen oder ablehnen. Zusätzlich eintragen geht immer.</p>
   <button class="btn ghost small">Speichern</button>
 </form>
 <?php endif ?>

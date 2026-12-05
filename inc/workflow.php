@@ -334,9 +334,6 @@ function create_leave_request(array $ev, array $leader, string $reason): void
 {
     db()->prepare("INSERT INTO leader_requests (event_id, leader_id, reason, status, created_at) VALUES (?, ?, ?, 'open', datetime('now', 'localtime'))")
         ->execute([$ev['id'], $leader['id'], $reason]);
-    push_to_heads('Abmeldung angefragt: ' . $leader['name'],
-        fmt_date($ev['date']) . ' ' . $ev['title'] . "
-Grund: " . $reason, '/admin/plan.php#e' . (int)$ev['id'], 'req-' . (int)$ev['id']);
 }
 
 /** Hauptleiter entscheidet. Angenommen: Leiter ist ausgetragen («kann nicht» mit Grund), Gruppe wieder offen. */

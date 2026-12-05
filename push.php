@@ -21,7 +21,8 @@ $leader = null;
 $tok = (string)($in['f'] ?? '');
 if (preg_match('/^[a-f0-9]{32}$/', $tok)) {
     $parent = parent_by_token($tok);
-} elseif (($l = current_leader()) && hash_equals(csrf_token(), (string)($in['csrf'] ?? ''))) {
+} elseif (($l = current_leader()) && leads($l) && hash_equals(csrf_token(), (string)($in['csrf'] ?? ''))) {
+    // Push nur für Leiter und Eltern, nicht für Hauptleiter/Admin
     $leader = $l;
 }
 if (!$parent && !$leader) $out(['ok' => false, 'error' => 'Nicht erkannt. Bitte den persönlichen Link neu öffnen.'], 403);
