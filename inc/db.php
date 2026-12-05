@@ -387,6 +387,19 @@ function migrate_v2(PDO $pdo): void
             $ins->execute([$ch, $key, $name, $subj, $body, $i + 1]);
         }
     }
+    // Push-Mitteilungen (Abos von Eltern und Leitern)
+    if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'push_subs'")->fetchColumn()) {
+        $pdo->exec('CREATE TABLE push_subs (
+            id INTEGER PRIMARY KEY,
+            endpoint TEXT NOT NULL UNIQUE,
+            p256dh TEXT NOT NULL,
+            auth TEXT NOT NULL,
+            parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE,
+            leader_id INTEGER REFERENCES leaders(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL,
+            last_ok TEXT
+        )');
+    }
     // Anmeldeschluss nach Regel (Simon 05.12.2026): alle Vorlagen auf «automatisch» (-1) umstellen, einmalig
     if (!$pdo->query("SELECT value FROM settings WHERE key = 'deadline_rule'")->fetchColumn()) {
         $pdo->exec("UPDATE event_templates SET deadline_days = -1");

@@ -257,6 +257,8 @@ $nav = [$self => 'Trainings', $self . '&view=kinder' => 'Meine Kinder', $self . 
 $me = $parentById[$parent['id']];
 $myLabel = 'Familie ' . $family['name'] . (trim($me['name']) !== '' ? ' · ' . $me['name'] : '');
 layout_head('Anmeldung', $nav, $view === 'events' ? $self : $self . '&view=' . $view, ['label' => $myLabel, 'href' => $self . '&abmelden=1']);
+// Zahl auf dem App-Icon (wird von assets/app.js gesetzt)
+echo '<span hidden data-open-count="' . family_open_count((int)$family['id']) . '"></span>';
 
 if ($view === 'eltern'):
     $invited = isset($_SESSION['invited'], $parentById[$_SESSION['invited']]) ? $parentById[$_SESSION['invited']] : null;
@@ -272,6 +274,7 @@ if ($view === 'eltern'):
 ?>
   <div><p class="eyebrow">Familie <?= e($family['name']) ?></p><h1>Eltern</h1>
     <p class="note">Jeder Elternteil hat einen eigenen Link. Alle sehen dieselben Kinder und Anmeldungen, und bei jeder Anmeldung steht, wer sie gemacht hat.</p></div>
+  <?php push_card(['f' => $parent['token']]); ?>
 
   <form method="post" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="me">
     <h2>Meine Angaben</h2>
@@ -484,6 +487,7 @@ if ($events) {
   <?php new_events_popup(new_events_since_last_visit('parents', (int)$parent['id']), ''); ?>
   <div><p class="eyebrow"><?= e($config['site_name']) ?></p><h1>Hallo <?= trim($me['name']) !== '' ? e($me['name']) : 'Familie ' . e($family['name']) ?></h1>
     <?php if (!$multi): ?><p class="note">Kümmert sich ein anderer Elternteil manchmal um die Anmeldung? Unter <a href="<?= e($self) ?>&amp;view=eltern">Eltern</a> einen eigenen Link für ihn erstellen.</p><?php endif ?></div>
+  <?php push_card(['f' => $parent['token']], true); ?>
 
   <?php if ($events): $next = $events[0]; ?>
     <div class="banner <?= $next['status'] === 'cancelled' ? 'cancel' : 'ok' ?>">
@@ -509,7 +513,7 @@ if ($events) {
       $compact = ($answered || $allHurt) && !$mineIn && !$cancelled;
   ?>
   <?php if ($compact): ?>
-  <article class="card compact">
+  <article class="card compact" id="e<?= (int)$ev['id'] ?>">
     <div class="row between"><span class="date"><?= fmt_date($ev['date']) ?><?= $ev['time_text'] !== '' ? ' · ' . e($ev['time_text']) : '' ?></span>
       <span class="pill <?= e($ev['type']) ?>"><?= e(category_name($ev)) ?></span></div>
     <h3><?= e($ev['title']) ?></h3>
@@ -523,7 +527,7 @@ if ($events) {
     <?php endif ?>
   </article>
   <?php continue; endif ?>
-  <article class="card">
+  <article class="card" id="e<?= (int)$ev['id'] ?>">
     <div class="row between"><span class="date"><?= fmt_date($ev['date']) ?><?= $ev['time_text'] !== '' ? ' · ' . e($ev['time_text']) : '' ?></span>
       <span class="pill <?= e($ev['type']) ?>"><?= e(category_name($ev)) ?></span></div>
     <h2><?= e($ev['title']) ?></h2>

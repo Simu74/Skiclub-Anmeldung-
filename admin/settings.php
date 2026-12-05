@@ -71,6 +71,7 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
 <div><p class="eyebrow"><?= e($me['name']) ?> · <?= e(ROLES[$me['role']]) ?></p><h1>Einstellungen</h1></div>
 
 <?php if (leads($me)): ?>
+<?php push_card(['csrf' => csrf_token()]); ?>
 <div class="card stack">
   <h3>Mein Plan drucken</h3>
   <p class="note">Für die ganze Saison, zum Ausdrucken oder als PDF.</p>

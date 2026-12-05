@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Release-Version, wird für alle Rollen unten auf jeder Seite angezeigt (Support). */
-const APP_VERSION = '2.0.0-rc.4';
+const APP_VERSION = '2.0.0-rc.5';
 
 const EVENT_TYPES = ['off' => 'Off Snow', 'on' => 'On Snow', 'race' => 'Rennen'];
 const EVENT_STATUS = ['draft' => 'Entwurf', 'open' => 'Freigegeben', 'cancelled' => 'Abgesagt'];
@@ -603,7 +603,7 @@ function layout_head(string $title, array $nav = [], string $active = '', ?array
 <link rel="stylesheet" href="<?= $prefix ?>assets/style.css?v=<?= asset_version('style.css') ?>">
 <style><?= skill_css() ?></style>
 </head>
-<body>
+<body data-base="<?= $prefix ?: './' ?>">
 <main class="app">
 <?php if ($m = flash()): ?><div class="toast" role="status"><?= e($m) ?></div><?php endif ?>
 <?php if ($bar): ?><div class="userbar"><span class="note">Angemeldet: <b><?= e($bar['label']) ?></b></span><a class="btn ghost small" href="<?= e($bar['href']) ?>">Abmelden</a></div><?php endif ?>

@@ -51,6 +51,10 @@ function event_end_ts(array $ev): int
 /** Event als freigegeben markieren (für den Hinweis «Neu» bei Eltern und Leitern). */
 function publish_event(int $id): void
 {
+    // Push-Mitteilung nur beim ersten Freigeben (nicht nach Zurückziehen und erneutem Freigeben)
+    $st = db()->prepare('SELECT published_at FROM events WHERE id = ?');
+    $st->execute([$id]);
+    if (!$st->fetchColumn()) push_new_event($id);
     db()->prepare("UPDATE events SET status = 'open', published_at = COALESCE(published_at, datetime('now', 'localtime')) WHERE id = ?")->execute([$id]);
     apply_injuries(null, $id);
 }

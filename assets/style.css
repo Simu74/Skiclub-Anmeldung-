@@ -251,3 +251,7 @@ h2.inline { display: inline; }
 .kidcard details.fold { background: var(--bg, transparent); }
 details.fold.card-like { margin-bottom: 4px; }
 details.fold .famname .note { white-space: normal; }
+
+/* Push-Mitteilungen */
+.pushcard ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.pushcard h3 { margin: 0; }

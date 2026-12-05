@@ -74,6 +74,9 @@ Die aktuelle Version steht für alle Rollen unten auf jeder Seite (z.B. «Versio
 ### Geplante Aufgabe (Cron) bei alwaysdata
 Damit Erinnerungen und Präsenzlisten pünktlich verschickt werden: als Admin unter **Einstellungen › Geplante Aufgabe** die Adresse kopieren (enthält einen geheimen Schlüssel). Bei alwaysdata unter **Erweitert › Geplante Aufgaben › Hinzufügen** den Typ «URL aufrufen» wählen, die Adresse einfügen und «alle 15 Minuten» einstellen. Ohne geplante Aufgabe prüft die App beim Öffnen einer Seite (höchstens alle 10 Minuten).
 
+### Push-Mitteilungen (ab 2.0.0-rc.5)
+Wird ein Event zum ersten Mal freigegeben, bekommen Eltern (und Leiter) mit eingeschalteten Mitteilungen eine Meldung auf dem Handy; das Logo auf dem Home-Bildschirm zeigt die Zahl der noch nicht beantworteten Events. Eltern schalten es auf der Startseite oder unter «Eltern» mit «Mitteilungen erlauben» ein, Leiter unter «Einstellungen». Auf dem iPhone geht das nur in der App auf dem Home-Bildschirm (ab iOS 16.4). Kostenlos, ohne Zusatzdienst: der Schlüssel wird beim ersten Gebrauch in `data/vapid.json` erzeugt (nie löschen, sonst müssen alle neu einschalten). Braucht PHP mit openssl und curl und HTTPS.
+
 ## Installation auf dem Webhosting
 
 Voraussetzung: PHP 8.1 oder neuer mit SQLite (bei Hostpoint, cyon, Infomaniak usw. Standard). Eine MySQL-Datenbank ist nicht nötig.
