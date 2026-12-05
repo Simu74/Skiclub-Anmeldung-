@@ -100,19 +100,19 @@ function plan_filter_bar(array $f, array $saved, array $months, int $count, stri
 {
     $active = plan_filter_active($f);
     $cur = ltrim(plan_filter_query($f), '?');
-    $tab = fn(string $z, string $text) => '<a class="segbtn"' . (!$active && $f['zeit'] === $z ? ' aria-current="page"' : '') . ' href="plan.php'
+    $isSaved = in_array($cur, array_column($saved, 'q'), true);
+    $open = !empty($_GET['filter']) || ($active && !$isSaved);
+    $tab = fn(string $z, string $text) => '<a class="segbtn"' . (!$active && !$open && $f['zeit'] === $z ? ' aria-current="page"' : '') . ' href="plan.php'
         . e(plan_filter_query(['zeit' => $z, 'kat' => 0, 'monat' => '', 'fehlt' => false, 'alt' => false])) . '">' . $text . '</a>';
     ?>
 <div class="card stack planfilter">
-  <div class="seg"><?= $tab('woche', 'Diese Woche') ?><?= $tab('naechste', 'Nächste Woche') ?><?= $tab('saison', 'Ganze Saison') ?></div>
-  <?php if ($saved): ?>
-  <div class="seg savedfilters">
-    <?php foreach ($saved as $s): ?> <a class="segbtn"<?= $active && $s['q'] === $cur ? ' aria-current="page"' : '' ?> href="plan.php?<?= e($s['q']) ?>">⭐ <?= e($s['name']) ?></a><?php endforeach ?>
+  <div class="seg">
+    <?= $tab('woche', 'Diese Woche') ?><?= $tab('naechste', 'Nächste Woche') ?>
+    <?php foreach ($saved as $s): ?><a class="segbtn"<?= $active && $s['q'] === $cur && !$open ? ' aria-current="page"' : '' ?> href="plan.php?<?= e($s['q']) ?>">⭐ <?= e($s['name']) ?></a><?php endforeach ?>
+    <a class="segbtn"<?= $open || ($active && !$isSaved) ? ' aria-current="page"' : '' ?> href="plan.php<?= $open ? e(plan_filter_query($f)) : e(plan_filter_query($f) === '' ? '?filter=1' : plan_filter_query($f) . '&filter=1') ?>">🔍 Eigener Filter</a>
   </div>
-  <?php endif ?>
-  <?php $isSaved = in_array($cur, array_column($saved, 'q'), true); ?>
-  <details class="filterbox"<?= $active && !$isSaved ? ' open' : '' ?>>
-    <summary class="btn ghost small">🔍 Eigener Filter<?= $active ? ': ' . e(plan_filter_label($f)) : '' ?></summary>
+  <?php if ($open): ?>
+  <div class="filterbox stack">
     <form method="get" action="plan.php" class="stack">
       <div class="row filterrow">
         <label class="grow">Kategorie
@@ -131,7 +131,7 @@ function plan_filter_bar(array $f, array $saved, array $months, int $count, stri
     <?php if ($active && !$isSaved): ?>
     <form method="post" class="stack savefilter"><?= csrf_field() ?><input type="hidden" name="action" value="filter_save">
       <label for="fname">Diesen Filter als Knopf speichern</label>
-      <input id="fname" name="name" maxlength="40" placeholder="Name, z.B. Rennen Februar" aria-label="Name für diesen Filter" value="<?= e(plan_filter_label($f)) ?>">
+      <input type="text" id="fname" name="name" maxlength="40" placeholder="Name, z.B. Rennen Februar" value="<?= e(plan_filter_label($f)) ?>">
       <button class="btn ghost">⭐ Filter speichern</button>
     </form>
     <?php endif ?>
@@ -140,7 +140,8 @@ function plan_filter_bar(array $f, array $saved, array $months, int $count, stri
       <span>⭐ <?= e($s['name']) ?></span><button class="btn ghost small" aria-label="Filter löschen">Löschen</button>
     </form>
     <?php endforeach ?>
-  </details>
+  </div>
+  <?php endif ?>
 </div>
 <?php if ($label !== '' || $active): ?><h2 class="month"><?= e($label) ?> <span class="note">· <?= $count ?> <?= $count === 1 ? 'Event' : 'Events' ?></span></h2><?php endif ?>
     <?php

@@ -102,13 +102,6 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
 </div>
 <?php endif ?>
 
-<?php if ($isHead): $nRaces = count(race_calendar()); ?>
-<div class="card stack">
-  <h3>🏁 Rennkalender <?= e(season_label()) ?></h3>
-  <p class="note"><?= $nRaces ?> Rennen erfasst. Die Eltern sehen den Rennkalender auf ihrer Startseite. Hier gibt es ihn als PDF mit Klub-Logo, z.B. zum Teilen im WhatsApp-Chat.</p>
-  <div class="btnrow"><a class="btn ghost" href="../rennkalender.php?pdf=1" target="_blank" rel="noopener">📄 PDF öffnen</a><a class="btn ghost" href="../rennkalender.php?ics=1">📅 Kalenderdatei</a></div>
-</div>
-<?php endif ?>
 <?php if ($isHead): $ws = workflow_settings(); ?>
 <form method="post" class="card stack" id="abschluss"><?= csrf_field() ?><input type="hidden" name="action" value="workflow">
   <h3>Erinnerungen &amp; Abschluss</h3>
@@ -141,21 +134,23 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
 </div>
 <?php endif ?>
 
-<form method="post" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="phone">
-  <h3>Mein Kontakt</h3>
-  <label for="myphone">Handy <span class="note">(damit WhatsApp-Nachrichten direkt an dich gesendet werden können)</span></label>
-  <input type="tel" id="myphone" name="phone" value="<?= e($me['phone']) ?>">
-  <label for="mymail">E-Mail <span class="note">(für Infos ans Team)</span></label>
-  <input type="email" id="mymail" name="email" value="<?= e($me['email'] ?? '') ?>">
-  <button class="btn ghost small">Speichern</button>
-</form>
-
-<form method="post" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="password">
-  <h3>Mein Passwort ändern</h3>
-  <label for="cur">Aktuelles Passwort</label><input type="password" id="cur" name="current" autocomplete="current-password" required>
-  <label for="np">Neues Passwort (mind. 10 Zeichen)</label><input type="password" id="np" name="password" minlength="10" autocomplete="new-password" required>
-  <button class="btn ghost small">Ändern</button>
-</form>
+<div class="card stack" id="konto">
+  <div class="row between"><h3>Mein Konto</h3><span class="note"><?= e($me['username']) ?></span></div>
+  <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="phone">
+    <label for="myphone">Handy <span class="note">(für WhatsApp-Nachrichten an dich)</span></label>
+    <input type="tel" id="myphone" name="phone" value="<?= e($me['phone']) ?>">
+    <label for="mymail">E-Mail <span class="note">(für Infos ans Team)</span></label>
+    <input type="email" id="mymail" name="email" value="<?= e($me['email'] ?? '') ?>">
+    <button class="btn ghost">Kontakt speichern</button>
+  </form>
+  <details class="pwbox"><summary class="btn ghost">🔑 Passwort ändern</summary>
+    <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="password">
+      <label for="cur">Aktuelles Passwort</label><input type="password" id="cur" name="current" autocomplete="current-password" required>
+      <label for="np">Neues Passwort (mind. 10 Zeichen)</label><input type="password" id="np" name="password" minlength="10" autocomplete="new-password" required>
+      <button class="btn">Passwort ändern</button>
+    </form>
+  </details>
+</div>
 
 <?php if ($isAdmin): $hasLogo = is_file($config['data_dir'] . '/logo.png'); ?>
 <form method="post" enctype="multipart/form-data" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="logo">

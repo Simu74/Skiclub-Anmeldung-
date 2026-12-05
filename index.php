@@ -535,11 +535,6 @@ if ($events) {
   </div>
   <?php endif ?>
   <?php push_card(['f' => $parent['token']], true); ?>
-  <?php $nr = array_values(array_filter(race_calendar(), fn($r) => $r['status'] !== 'cancelled' && $r['date'] >= date('Y-m-d')));
-  if ($nr): ?>
-  <a class="card racelink" href="<?= e($self) ?>&amp;view=rennen"><span class="racelinkicon" aria-hidden="true">🏁</span>
-    <span><b>Rennkalender <?= e(season_label()) ?></b><br><span class="note"><?= count($nr) ?> <?= count($nr) === 1 ? 'Rennen' : 'Rennen' ?> geplant · nächstes <?= fmt_date($nr[0]['date']) ?> · auch als PDF</span></span><span class="go" aria-hidden="true">›</span></a>
-  <?php endif ?>
 
   <?php if ($events): $next = $events[0]; ?>
     <div class="banner <?= $next['status'] === 'cancelled' ? 'cancel' : 'ok' ?>">
@@ -655,4 +650,9 @@ if ($events) {
     <?php endif ?>
   </article>
   <?php endforeach ?>
+  <?php $nr = array_values(array_filter(race_calendar(), fn($r) => $r['status'] !== 'cancelled' && $r['date'] >= date('Y-m-d')));
+  if ($nr): ?>
+  <a class="card racelink" href="<?= e($self) ?>&amp;view=rennen"><span class="racelinkicon" aria-hidden="true">🏁</span>
+    <span><b>Rennkalender <?= e(season_label()) ?></b><br><span class="note"><?= count($nr) ?> <?= count($nr) === 1 ? 'Rennen' : 'Rennen' ?> geplant · nächstes <?= fmt_date($nr[0]['date']) ?> · auch als PDF</span></span><span class="go" aria-hidden="true">›</span></a>
+  <?php endif ?>
 <?php layout_foot();
