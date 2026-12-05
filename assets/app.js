@@ -207,6 +207,33 @@
       });
     }).catch(function () { show('unsupported'); });
   };
+  // Diagnose-Anzeige (Version, Modus, Erlaubnis, Zahl)
+  document.querySelectorAll('[data-push-diag]').forEach(function (pre) {
+    var lines = [
+      'Version: ' + ((document.querySelector('footer.version') || {}).textContent || '?').replace('Version', '').trim(),
+      'Gerät: ' + (iOS ? 'iPhone/iPad' : (/Android/.test(ua) ? 'Android' : 'anderes')) + ', als App geöffnet: ' + (standalone ? 'ja' : 'NEIN'),
+      'Mitteilungen erlaubt: ' + (window.Notification ? Notification.permission : 'nicht verfügbar'),
+      'Zahl auf Logo möglich: ' + ('setAppBadge' in navigator ? 'ja' : 'NEIN'),
+      'Offene Anmeldungen (Zahl): ' + (cnt ? cnt.getAttribute('data-open-count') : '–')
+    ];
+    pre.textContent = lines.join('\n');
+    regP.then(function (reg) {
+      if (!reg) { pre.textContent += '\nService Worker: fehlt'; return; }
+      pre.textContent += '\nService Worker: ' + (reg.active ? 'aktiv' : 'startet');
+      return reg.pushManager && reg.pushManager.getSubscription().then(function (s) {
+        pre.textContent += '\nAbo: ' + (s ? 'ja (' + new URL(s.endpoint).host + ')' : 'nein');
+      });
+    }).catch(function (e) { pre.textContent += '\nFehler: ' + e; });
+  });
+  document.querySelectorAll('[data-badge-test]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var card = b.closest('[data-push]');
+      if (!('setAppBadge' in navigator)) { msg(card, 'Dieses Gerät/dieser Browser kann keine Zahl aufs Logo setzen.'); return; }
+      navigator.setAppBadge(3).then(function () { msg(card, 'Zahl 3 gesetzt. Jetzt die App schliessen und aufs Logo schauen.'); })
+        .catch(function (e) { msg(card, 'Fehler beim Setzen: ' + (e && e.name ? e.name + ' ' + e.message : e)); });
+    });
+  });
+
   if (supported) fetch(base + 'push.php').then(function (r) { return r.json(); }).then(function (d) { key = d.key || null; }).catch(function () {});
   refresh();
 

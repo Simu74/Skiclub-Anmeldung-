@@ -333,6 +333,15 @@ function push_card(array $auth, bool $prompt = false): void
     <p class="note">Dieser Browser kann keine Mitteilungen empfangen. Sie erhalten die Infos weiterhin per E-Mail und WhatsApp.</p>
   </div>
   <p class="note" data-push-msg hidden></p>
+  <?php if (!$prompt): ?>
+  <details class="more"><summary>Diagnose (bei Problemen)</summary>
+    <div class="stack">
+      <pre class="diag" data-push-diag>…</pre>
+      <button type="button" class="btn ghost small" data-badge-test>Zahl 3 aufs Logo setzen (Test)</button>
+      <p class="note">Danach die App schliessen und aufs Logo schauen. Erscheint keine 3, unterstützt das Gerät die Zahl nicht oder «Kennzeichen» ist ausgeschaltet (Einstellungen › Mitteilungen › <?= e(app_short_name()) ?>).</p>
+    </div>
+  </details>
+  <?php endif ?>
 </div>
 <?php
 }
