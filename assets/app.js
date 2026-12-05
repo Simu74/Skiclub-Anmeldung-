@@ -235,3 +235,22 @@
     });
   });
 })();
+
+// Rennmeldung mit der Mail-App des Handys teilen (Datei als Anhang). Die Datei wird vorab geladen,
+// weil iOS das Teilen nur direkt nach dem Antippen erlaubt.
+(function () {
+  document.querySelectorAll('[data-share-file]').forEach(function (btn) {
+    var type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    if (!navigator.share || !navigator.canShare || !window.File) return;
+    try { if (!navigator.canShare({ files: [new File(['x'], 'test.xlsx', { type: type })] })) return; } catch (e) { return; }
+    var file = null;
+    fetch(btn.getAttribute('data-share-file'), { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error(); return r.blob(); })
+      .then(function (b) { file = new File([b], btn.getAttribute('data-share-name'), { type: type }); btn.hidden = false; })
+      .catch(function () {});
+    btn.addEventListener('click', function () {
+      if (!file) return;
+      navigator.share({ files: [file], title: btn.getAttribute('data-share-title'), text: btn.getAttribute('data-share-text') }).catch(function () {});
+    });
+  });
+})();

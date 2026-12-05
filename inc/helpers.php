@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Release-Version, wird für alle Rollen unten auf jeder Seite angezeigt (Support). */
-const APP_VERSION = '2.0.0-rc.12';
+const APP_VERSION = '2.0.0-rc.13';
 
 const EVENT_TYPES = ['off' => 'Off Snow', 'on' => 'On Snow', 'race' => 'Rennen'];
 const EVENT_STATUS = ['draft' => 'Entwurf', 'open' => 'Freigegeben', 'cancelled' => 'Abgesagt'];
@@ -143,7 +143,7 @@ function duty_map(): array
  * E-Mail senden (PHP mail(), bei alwaysdata und den meisten Hostings vorhanden).
  * Absender: config «mail_from», sonst noreply@<Domain>. Gibt false zurück, wenn es nicht geklappt hat.
  */
-function send_mail(string $to, string $subject, string $body): bool
+function send_mail(string $to, string $subject, string $body, array $attachments = [], array $cc = [], string $replyTo = ''): bool
 {
     global $config;
     if (!filter_var($to, FILTER_VALIDATE_EMAIL) || !function_exists('mail')) {
@@ -160,8 +160,29 @@ function send_mail(string $to, string $subject, string $body): bool
         'Content-Type' => 'text/plain; charset=UTF-8',
         'Content-Transfer-Encoding' => '8bit',
     ];
+    $cc = array_values(array_filter($cc, fn($m) => filter_var($m, FILTER_VALIDATE_EMAIL)));
+    if ($cc) $headers['Cc'] = implode(', ', $cc);
+    if (filter_var($replyTo, FILTER_VALIDATE_EMAIL)) $headers['Reply-To'] = $replyTo;
+    if ($attachments) {
+        // Anhänge: [[Dateiname, Inhalt, MIME-Typ], …]
+        $b = 'b' . bin2hex(random_bytes(12));
+        $headers['Content-Type'] = 'multipart/mixed; boundary="' . $b . '"';
+        unset($headers['Content-Transfer-Encoding']);
+        $msg = "--$b\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($body));
+        foreach ($attachments as [$name, $data, $mime]) {
+            $fn = "=?UTF-8?B?" . base64_encode($name) . "?=";
+            $msg .= "--$b\r\nContent-Type: $mime; name=\"$fn\"\r\nContent-Transfer-Encoding: base64\r\n"
+                . "Content-Disposition: attachment; filename=\"$fn\"; filename*=UTF-8''" . rawurlencode($name) . "\r\n\r\n" . chunk_split(base64_encode($data));
+        }
+        $body = $msg . "--$b--\r\n";
+    }
     if (!empty($config['mail_disabled'])) {
         return false;
+    }
+    if (!empty($config['mail_log'])) {
+        // Nur für Tests: E-Mail in eine Datei schreiben statt senden
+        file_put_contents($config['mail_log'], "To: $to\n" . implode("\n", array_map(fn($k, $v) => "$k: $v", array_keys($headers), $headers)) . "\nSubject: $subject\n\n$body\n.\n", FILE_APPEND);
+        return true;
     }
     return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $body, $headers);
 }

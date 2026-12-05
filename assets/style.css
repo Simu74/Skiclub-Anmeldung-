@@ -333,3 +333,5 @@ details.pwbox > summary { list-style: none; }
 details.pwbox[open] > summary { margin-bottom: 10px; }
 .planfilter .filterbox { border-top: 1px solid var(--line); padding-top: 12px; }
 .segbtn.race { border-color: var(--flag); color: var(--flag); }
+.okline { color: var(--ok); font-weight: 700; }
+details.meldmail[open] > summary { display: none; }

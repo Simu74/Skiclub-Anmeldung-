@@ -28,35 +28,30 @@ $tabs = $isHead
 $tab = isset($tabs[$_GET['tab'] ?? '']) ? $_GET['tab'] : array_key_first($tabs);
 
 // Rennmeldung als Excel: Formular des Veranstalters füllen (oder einfache Meldeliste)
+if (isset($_GET['form']) && $isHead && is_race($ev)) {
+    $pdo->prepare('UPDATE events SET race_form_id = ? WHERE id = ?')->execute([(int)$_GET['form'], $id]);
+    if (!isset($_GET['meldung'])) redirect($self . '&tab=anmeldungen#meldung');
+    $ev['race_form_id'] = (int)$_GET['form'];
+}
+$raceForm = fn() => $ev['race_form_id'] === null ? (int)(race_forms()[0]['id'] ?? 0) : (int)$ev['race_form_id'];
 if (isset($_GET['meldung']) && $isHead && is_race($ev)) {
-    $formId = (int)($_GET['form'] ?? 0);
-    $pdo->prepare('UPDATE events SET race_form_id = ? WHERE id = ?')->execute([$formId, $id]);
-    $kids = race_entries($id);
-    if ($formId && is_file(race_form_file($formId))) {
-        try {
-            [$tmp] = race_form_fill(race_form_file($formId), $kids);
-        } catch (Throwable $e) {
-            flash('Das Meldeformular konnte nicht gefüllt werden: ' . $e->getMessage());
-            redirect($self . '&tab=anmeldungen#meldung');
-        }
-        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        header("Content-Disposition: attachment; filename*=UTF-8''" . rawurlencode(race_form_filename($ev)));
-        header('Content-Length: ' . filesize($tmp));
-        readfile($tmp);
-        unlink($tmp);
-        exit;
+    try {
+        [$tmp, $fname] = race_meldung_file($ev, $raceForm());
+    } catch (Throwable $e) {
+        flash('Die Meldung konnte nicht erstellt werden: ' . $e->getMessage());
+        redirect($self . '&tab=anmeldungen#meldung');
     }
-    require_once dirname(__DIR__) . '/inc/xlsx.php';
-    $rows = [['Nr.', 'Swiss-Ski-Nummer', 'Name', 'Vorname', 'Jahrgang', 'Geschlecht', 'Kategorie', 'Klub']];
-    foreach ($kids as $i => $k) {
-        $v = race_kid_values($k);
-        $rows[] = [$i + 1, $v['nr'], $v['last'], $v['first'], $v['year'], $v['gender'], $v['cat'], $v['club']];
-    }
-    xlsx_download(race_form_filename($ev), 'Meldung', $rows, [5, 16, 18, 16, 9, 11, 10, 26]);
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header("Content-Disposition: attachment; filename*=UTF-8''" . rawurlencode($fname));
+    header('Content-Length: ' . filesize($tmp));
+    header('Cache-Control: private, no-store');
+    readfile($tmp);
+    unlink($tmp);
+    exit;
 }
 
 // Aktionen und wer sie ausführen darf
-$headOnly = ['send_email', 'remind_mail', 'status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done', 'delete', 'send_report', 'close', 'reopen'];
+$headOnly = ['send_meldung', 'send_email', 'remind_mail', 'status', 'info', 'regroup', 'move', 'leader', 'add_kid', 'remove_kid', 'upload', 'delete_file', 'feedback_done', 'delete', 'send_report', 'close', 'reopen'];
 
 if (is_post()) {
     csrf_check();
@@ -67,6 +62,31 @@ if (is_post()) {
         exit('Dafür fehlt die Berechtigung.');
     }
     switch ($a) {
+        case 'send_meldung':
+            $to = clean_email((string)($_POST['to'] ?? ''));
+            $subject = trim(mb_substr((string)($_POST['subject'] ?? ''), 0, 200));
+            $body = trim(mb_substr((string)($_POST['body'] ?? ''), 0, 5000));
+            $cc = !empty($_POST['cc_me']) && ($me['email'] ?? '') !== '' ? [$me['email']] : [];
+            if (!is_race($ev) || $to === '' || $subject === '') {
+                flash('Bitte die E-Mail-Adresse des Veranstalters und einen Betreff angeben.');
+            } elseif (!race_entries($id)) {
+                flash('Es ist noch niemand angemeldet.');
+            } else {
+                try {
+                    [$tmp, $fname] = race_meldung_file($ev, $raceForm());
+                    $ok = send_mail($to, $subject, $body, [[$fname, (string)file_get_contents($tmp), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']], $cc, (string)($me['email'] ?? ''));
+                    unlink($tmp);
+                } catch (Throwable $e) {
+                    $ok = false;
+                }
+                if ($ok) {
+                    $pdo->prepare('UPDATE events SET race_sent = ? WHERE id = ?')->execute([date('Y-m-d H:i') . '|' . $to . '|' . count(race_entries($id)) . '|' . $me['name'], $id]);
+                    flash('Meldung an ' . $to . ' gesendet' . ($cc ? ', Kopie an dich.' : '.'));
+                } else {
+                    flash('Die E-Mail konnte nicht gesendet werden. Bitte die Datei herunterladen und selbst senden.');
+                }
+            }
+            redirect($self . '&tab=anmeldungen#meldung');
         case 'remind_mail':
             // E-Mail-Erinnerung an Familien ohne Antwort: an den zuständigen Elternteil, sonst an alle mit E-Mail
             [$sent, $noMail] = send_reminder_mails($ev);
@@ -323,17 +343,39 @@ layout_head($ev['title'], admin_nav(), $home[2]);
       <p class="warnline">Bei <?= count($missing) ?> <?= count($missing) === 1 ? 'Kind fehlt' : 'Kindern fehlen' ?> Swiss-Ski-Nummer oder Geschlecht: <?= e(implode(', ', array_map(fn($k) => $k['first_name'] . ' ' . $k['family_name'], $missing))) ?>.
         <?php if (has_role($me, 'admin')): ?><a href="families.php">Bei den Familien ergänzen</a><?php else: ?>Der Admin ergänzt sie bei den Familien.<?php endif ?></p>
     <?php endif ?>
-    <form method="get" class="stack"><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="meldung" value="1">
-      <?php if ($forms): ?>
+    <?php if ($forms): ?>
+    <form method="get" class="stack"><input type="hidden" name="id" value="<?= $id ?>">
       <label for="rf">Meldeformular</label>
-      <select id="rf" name="form"><?php foreach ($forms as $f): ?><option value="<?= (int)$f['id'] ?>" <?= $selForm === (int)$f['id'] ? 'selected' : '' ?>><?= e($f['name']) ?></option><?php endforeach ?><option value="0" <?= $selForm === 0 ? 'selected' : '' ?>>Einfache Meldeliste (ohne Formular)</option></select>
-      <?php endif ?>
-      <button class="btn" <?= $entries ? '' : 'disabled' ?>>📥 Excel herunterladen</button>
+      <select id="rf" name="form" data-autosubmit><?php foreach ($forms as $f): ?><option value="<?= (int)$f['id'] ?>" <?= $selForm === (int)$f['id'] ? 'selected' : '' ?>><?= e($f['name']) ?></option><?php endforeach ?><option value="0" <?= $selForm === 0 ? 'selected' : '' ?>>Einfache Meldeliste (ohne Formular)</option></select>
+      <noscript><button class="btn ghost small">Wählen</button></noscript>
     </form>
-    <?php if ($finfo && $finfo['ok']): ?>
-      <?php if (count($entries) > count($finfo['rows'])): ?><p class="warnline">Im Formular hat es nur <?= count($finfo['rows']) ?> Zeilen. Die restlichen Kinder bitte von Hand nachtragen.</p><?php endif ?>
-      <?php if ($finfo['email'] !== ''): ?><p class="note">Senden an: <a href="mailto:<?= e($finfo['email']) ?>?subject=<?= rawurlencode('Meldung ' . club_name() . ': ' . $ev['title'] . ' ' . fmt_date($ev['date'])) ?>"><?= e($finfo['email']) ?></a> (Datei im Mail anhängen)</p><?php endif ?>
     <?php endif ?>
+    <?php if ($finfo && $finfo['ok'] && count($entries) > count($finfo['rows'])): ?><p class="warnline">Im Formular hat es nur <?= count($finfo['rows']) ?> Zeilen. Die restlichen Kinder bitte von Hand nachtragen.</p><?php endif ?>
+    <?php if ($ev['race_sent'] !== ''): [$sAt, $sTo, $sN, $sBy] = array_pad(explode('|', $ev['race_sent']), 4, ''); ?>
+      <p class="okline">✓ Gesendet am <?= e(date('d.m.Y, H:i', strtotime($sAt))) ?> an <?= e($sTo) ?> (<?= (int)$sN ?> Kinder, von <?= e($sBy) ?>)</p>
+    <?php endif ?>
+    <?php if ($entries):
+        $dl = $self . '&meldung=1';
+        [$mSubj, $mBody] = race_meldung_text($ev, $me, count($entries));
+        $to = $finfo && $finfo['ok'] ? $finfo['email'] : ''; ?>
+    <details class="sheet meldmail"<?= $ev['race_sent'] === '' ? ' open' : '' ?>><summary class="btn">✉️ Per E-Mail senden</summary>
+      <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="send_meldung">
+        <p class="eyebrow">✉️ E-Mail mit der Meldung als Anhang</p>
+        <label for="mto">An</label><input type="email" id="mto" name="to" value="<?= e($to) ?>" placeholder="E-Mail des Veranstalters" required>
+        <?php if (($me['email'] ?? '') !== ''): ?>
+          <label class="switch"><span>Kopie an mich <span class="note">(<?= e($me['email']) ?>, Antworten kommen auch zu dir)</span></span><input type="checkbox" name="cc_me" value="1" checked></label>
+        <?php else: ?><p class="note">Tipp: Trag unter <a href="settings.php#konto">Einstellungen › Mein Konto</a> deine E-Mail ein, dann bekommst du eine Kopie.</p><?php endif ?>
+        <label for="msub">Betreff</label><input type="text" id="msub" name="subject" value="<?= e($mSubj) ?>" required>
+        <label for="mbody">Text</label><textarea id="mbody" name="body" rows="8"><?= e($mBody) ?></textarea>
+        <p class="note">📎 Anhang: <a href="<?= e($dl) ?>"><?= e(race_form_filename($ev)) ?></a> (<?= count($entries) ?> Kinder)</p>
+        <button class="btn">Meldung jetzt senden</button>
+      </form>
+    </details>
+    <div class="btnrow">
+      <button type="button" class="btn ghost" hidden data-share-file="<?= e($dl) ?>" data-share-name="<?= e(race_form_filename($ev)) ?>" data-share-title="<?= e($mSubj) ?>" data-share-text="<?= e($mBody) ?>">📤 Mit Mail-App teilen</button>
+      <a class="btn ghost" href="<?= e($dl) ?>">📥 Excel herunterladen</a>
+    </div>
+    <?php else: ?><p class="note">Sobald Kinder angemeldet sind, kannst du die Meldung hier senden.</p><?php endif ?>
     <?php if (!$forms): ?><p class="note"><?= has_role($me, 'admin') ? 'Tipp: Unter <a href="meldeformulare.php">Meldeformulare</a> kannst du das Excel-Formular des Veranstalters hochladen. Dann wird es direkt ausgefüllt.' : 'Hat der Veranstalter ein eigenes Excel-Formular? Der Admin kann es unter «Saisonplanung» hochladen, dann wird es direkt ausgefüllt.' ?></p><?php endif ?>
   </div>
   <?php endif ?>
