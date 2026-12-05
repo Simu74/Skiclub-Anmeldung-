@@ -102,6 +102,13 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
 </div>
 <?php endif ?>
 
+<?php if ($isHead): $nRaces = count(race_calendar()); ?>
+<div class="card stack">
+  <h3>🏁 Rennkalender <?= e(season_label()) ?></h3>
+  <p class="note"><?= $nRaces ?> Rennen erfasst. Die Eltern sehen den Rennkalender auf ihrer Startseite. Hier gibt es ihn als PDF mit Klub-Logo, z.B. zum Teilen im WhatsApp-Chat.</p>
+  <div class="btnrow"><a class="btn ghost" href="../rennkalender.php?pdf=1" target="_blank" rel="noopener">📄 PDF öffnen</a><a class="btn ghost" href="../rennkalender.php?ics=1">📅 Kalenderdatei</a></div>
+</div>
+<?php endif ?>
 <?php if ($isHead): $ws = workflow_settings(); ?>
 <form method="post" class="card stack" id="abschluss"><?= csrf_field() ?><input type="hidden" name="action" value="workflow">
   <h3>Erinnerungen &amp; Abschluss</h3>

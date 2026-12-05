@@ -11,8 +11,11 @@ $isHead = has_role($me, 'hauptleiter');
 $leads = leads($me);
 $pdo = db();
 $showPast = !empty($_GET['alle']);
-$back = 'plan.php' . ($showPast ? '?alle=1' : '');
 calendar_sync_once();
+
+// Hauptleiter: Ansicht (diese/nächste Woche, Saison) und eigener Filter (Kategorie, Monat, Leiter fehlen)
+$pf = $isHead ? plan_filter_from($_GET) : null;
+$back = 'plan.php' . ($isHead ? plan_filter_query($pf) : ($showPast ? '?alle=1' : ''));
 
 /** Gibt eine Fehlermeldung zurück, wenn der Leiter zur selben Zeit schon eingeteilt ist. */
 function set_plan(int $eventId, int $leaderId, string $status): ?string
@@ -78,6 +81,21 @@ if (is_post()) {
         $r = decide_leave_request((int)($_POST['request_id'] ?? 0), ($_POST['decision'] ?? '') === 'accept', $me);
         flash(!$r ? 'Diese Anfrage ist schon erledigt.' : (($_POST['decision'] ?? '') === 'accept'
             ? 'Abmeldung angenommen. Bitte die Gruppe neu besetzen.' : 'Abmeldung abgelehnt. Der Leiter wurde informiert.'));
+    } elseif ($a === 'filter_save') {
+        $name = trim(mb_substr((string)($_POST['name'] ?? ''), 0, 40));
+        $saved = plan_filters_saved($me);
+        $saved = array_values(array_filter($saved, fn($f) => $f['name'] !== $name));
+        if ($name === '') {
+            flash('Bitte dem Filter einen Namen geben.');
+        } else {
+            $saved[] = ['name' => $name, 'q' => ltrim(plan_filter_query($pf), '?')];
+            plan_filters_store($me, array_slice($saved, -8));
+            flash('Filter «' . $name . '» gespeichert. Er steht jetzt oben als Knopf.');
+        }
+    } elseif ($a === 'filter_delete') {
+        $name = (string)($_POST['name'] ?? '');
+        plan_filters_store($me, array_values(array_filter(plan_filters_saved($me), fn($f) => $f['name'] !== $name)));
+        flash('Filter gelöscht.');
     } elseif ($a === 'needed') {
         $v = trim((string)($_POST['needed'] ?? ''));
         $pdo->prepare('UPDATE events SET leaders_needed = ? WHERE id = ?')->execute([$v === '' ? null : max(0, min(20, (int)$v)), $eid]);
@@ -190,6 +208,7 @@ if (isset($_GET['export']) || isset($_GET['druck'])) {
 
 // Hauptleiter sehen auch abgesagte Events (alle Funktionen der freigegebenen Events sind hier)
 $where = [$isHead ? '1 = 1' : "e.status <> 'cancelled'"];
+if ($isHead) $showPast = $pf['alt'] || $pf['monat'] !== '';
 $where[] = $showPast ? 'e.date >= :from' : "e.date >= date('now', 'localtime')";
 $sql = "SELECT e.*,
     (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id AND r.status = 'in') AS n_in,
@@ -236,18 +255,18 @@ foreach ($events as $ev) {
     if (($plan[$ev['id']][$me['id']]['status'] ?? '') === 'yes') $mineCount++;
 }
 
-// Hauptleiter: die aktuelle Woche zuoberst, der Rest der Saison eingeklappt
+// Hauptleiter: Woche, Saison oder eigener Filter
 $sections = [$events];
 $weekLabel = '';
-if ($isHead && !$showPast && $events) {
-    [$wFrom, $wTo] = week_of(date('Y-m-d'));
-    $week = array_values(array_filter($events, fn($e) => $e['date'] <= $wTo));
-    if (!$week) {
-        [$wFrom, $wTo] = week_of($events[0]['date']);
-        $week = array_values(array_filter($events, fn($e) => $e['date'] <= $wTo));
-    }
-    $weekLabel = ($wFrom <= date('Y-m-d') ? 'Diese Woche' : 'Nächste Woche mit Events') . ': ' . date('d.m.', strtotime($wFrom)) . '–' . date('d.m.', strtotime($wTo));
-    $sections = [$week, array_values(array_filter($events, fn($e) => $e['date'] > $wTo))];
+if ($isHead) {
+    [$events, $weekLabel] = plan_filter_apply($pf, $events, $plan);
+    $sections = [$events];
+}
+$filterMonths = [];
+if ($isHead) {
+    $st = $pdo->prepare("SELECT DISTINCT substr(date, 1, 7) FROM events WHERE date >= ? ORDER BY 1");
+    $st->execute([(season_year() - 1) . '-07-01']);
+    $filterMonths = $st->fetchAll(PDO::FETCH_COLUMN);
 }
 
 $openReq = $isHead ? open_leave_requests() : [];
@@ -276,11 +295,11 @@ layout_head($heading, admin_nav(), $isHead ? 'plan.php' : 'verfuegbar.php');
 </div>
 <?php endif ?>
 
-<?php if ($isHead && $weekLabel): ?><h2 class="month"><?= e($weekLabel) ?></h2><?php endif ?>
+<?php if ($isHead) plan_filter_bar($pf, plan_filters_saved($me), $filterMonths, count($events), $weekLabel); ?>
 <?php foreach ($sections as $secNo => $secEvents):
     if ($secNo === 1 && !$secEvents) continue;
     if ($secNo === 1): ?><details class="saison" id="saison"><summary class="btn ghost">Weitere Termine der Saison (<?= count($secEvents) ?>)</summary><?php endif;
-    $month = $secNo === 0 && $isHead ? 'woche' : '';
+    $month = $isHead && ((in_array($pf['zeit'], ['woche', 'naechste'], true) && !plan_filter_active($pf)) || $pf['monat'] !== '') ? 'woche' : '';
 foreach ($secEvents as $ev):
     $rows = $plan[$ev['id']] ?? [];
     $yes = array_filter($rows, fn($r) => $r['status'] === 'yes');
@@ -380,6 +399,9 @@ foreach ($secEvents as $ev):
 <?php endforeach;
     if ($secNo === 1): ?></details><?php endif;
 endforeach ?>
-<?php if (!$events): ?><div class="card"><p><?= $isHead ? 'Noch keine Events. Erstelle unter <a href="index.php">Events</a> mehrere Termine als Serie.' : 'Noch keine Events geplant.' ?></p></div><?php endif ?>
-<p class="note"><a href="?alle=<?= $showPast ? '0' : '1' ?>"><?= $showPast ? 'Nur kommende Events zeigen' : 'Ganze Saison zeigen (auch vergangene)' ?></a></p>
+<?php if (!$events && $isHead && $pf['zeit'] !== 'saison' && !plan_filter_active($pf)): ?>
+  <div class="card stack"><p><?= $pf['zeit'] === 'naechste' ? 'Nächste Woche' : 'Diese Woche' ?> sind keine Events geplant.</p>
+    <div class="btnrow"><?php if ($pf['zeit'] === 'woche'): ?><a class="btn ghost" href="plan.php?zeit=naechste">Nächste Woche</a><?php endif ?><a class="btn ghost" href="plan.php?zeit=saison">Ganze Saison</a></div></div>
+<?php elseif (!$events): ?><div class="card"><p><?= $isHead ? (plan_filter_active($pf) ? 'Keine Events für diesen Filter.' : 'Noch keine Events. Erstelle unter <a href="index.php">Events</a> mehrere Termine als Serie.') : 'Noch keine Events geplant.' ?></p></div><?php endif ?>
+<?php if (!$isHead): ?><p class="note"><a href="?alle=<?= $showPast ? '0' : '1' ?>"><?= $showPast ? 'Nur kommende Events zeigen' : 'Ganze Saison zeigen (auch vergangene)' ?></a></p><?php endif ?>
 <?php layout_foot();
