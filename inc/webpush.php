@@ -117,6 +117,18 @@ function push_unsubscribe(string $endpoint): void
 }
 
 /**
+ * Nachricht im Format «Declarative Web Push» (Apple, ab iOS 18.4): das iPhone zeigt die Meldung und setzt die
+ * Zahl auf dem Logo selbst (app_badge), auch wenn der Service Worker schläft. Andere Browser geben das JSON an sw.js.
+ */
+function push_declarative(array $p): array
+{
+    $n = ['title' => (string)$p['title'], 'body' => (string)($p['body'] ?? ''), 'navigate' => (string)($p['url'] ?? base_url() . '/')];
+    if (!empty($p['tag'])) $n['tag'] = (string)$p['tag'];
+    if (isset($p['badge'])) $n['app_badge'] = (string)max(0, (int)$p['badge']);
+    return ['web_push' => 8030, 'notification' => $n];
+}
+
+/**
  * Nachrichten senden. $messages = [[sub-row, payload-array], …]. Parallel mit curl_multi.
  * Abgelaufene Abos (404/410) werden gelöscht. Gibt die Anzahl erfolgreicher Zustellungen zurück.
  */
@@ -127,7 +139,7 @@ function push_send(array $messages): int
     $handles = [];
     foreach ($messages as $i => [$sub, $payload]) {
         try {
-            $body = push_encrypt(json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $sub['p256dh'], $sub['auth']);
+            $body = push_encrypt(json_encode(push_declarative($payload), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $sub['p256dh'], $sub['auth']);
         } catch (Throwable $e) {
             continue;
         }
@@ -172,9 +184,11 @@ function push_send(array $messages): int
 /** Offene, noch nicht beantwortete Events einer Familie (Zahl auf dem App-Icon) */
 function family_open_count(int $familyId): int
 {
+    // nur Events, für die mindestens ein Kind der Familie zugelassen ist und noch niemand geantwortet hat
     $st = db()->prepare("SELECT COUNT(*) FROM events e WHERE e.status = 'open' AND e.deadline > datetime('now', 'localtime')
-        AND NOT EXISTS (SELECT 1 FROM registrations r JOIN kids k ON k.id = r.kid_id WHERE r.event_id = e.id AND k.family_id = ?)");
-    $st->execute([$familyId]);
+        AND EXISTS (SELECT 1 FROM kids k WHERE k.family_id = :f AND k.active = 1 AND k.skill >= e.min_skill)
+        AND NOT EXISTS (SELECT 1 FROM registrations r JOIN kids k ON k.id = r.kid_id WHERE r.event_id = e.id AND k.family_id = :f)");
+    $st->execute(['f' => $familyId]);
     return (int)$st->fetchColumn();
 }
 
@@ -237,11 +251,6 @@ function push_leader_subs(string $where, array $params, string $title, string $b
     });
 }
 
-function push_to_heads(string $title, string $body, string $path, string $tag): void
-{
-    push_leader_subs("l.role = 'hauptleiter'", [], $title, $body, $path, $tag);
-}
-
 function push_to_leader(int $leaderId, string $title, string $body, string $path, string $tag): void
 {
     push_leader_subs('l.id = ?', [$leaderId], $title, $body, $path, $tag);
@@ -300,9 +309,7 @@ function push_card(array $auth, bool $prompt = false): void
 {
     if (!push_available()) return;
     $attrs = isset($auth['f']) ? 'data-f="' . e($auth['f']) . '"' : 'data-csrf="' . e($auth['csrf']) . '"';
-    $head = !isset($auth['f']) && has_role(current_leader(), 'hauptleiter');
-    $who = isset($auth['f']) ? 'neue Trainings und Rennen freigegeben sind'
-        : ($head ? 'ein Leiter eine Abmeldung anfragt' : 'Events freigegeben sind oder du für eine Gruppe eingeplant wirst');
+    $who = isset($auth['f']) ? 'neue Trainings und Rennen freigegeben sind' : 'Events freigegeben sind oder du für eine Gruppe eingeplant wirst';
     ?>
 <div class="card stack pushcard" data-push="<?= $prompt ? 'prompt' : 'settings' ?>" <?= $attrs ?> hidden>
   <div class="row between nowrap"><h3>🔔 Mitteilungen</h3><?php if ($prompt): ?><button type="button" class="linkbtn note" data-push-dismiss>Später</button><?php endif ?></div>

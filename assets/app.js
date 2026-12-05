@@ -157,9 +157,9 @@
 
   // Zahl auf dem Logo = offene, unbeantwortete Events (Elternseite setzt data-open-count)
   var cnt = document.querySelector('[data-open-count]');
-  if (cnt && navigator.setAppBadge) {
+  if (cnt && 'setAppBadge' in navigator && (!window.Notification || Notification.permission === 'granted')) {
     var n = parseInt(cnt.getAttribute('data-open-count'), 10) || 0;
-    (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {});
+    try { (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {}); } catch (e) {}
   }
 
   var cards = document.querySelectorAll('[data-push]');
@@ -238,7 +238,11 @@
       test.disabled = true;
       regP.then(function (reg) { return reg.pushManager.getSubscription(); })
         .then(function (sub) { return api(card, 'test', sub); })
-        .then(function (r) { msg(card, r.ok ? 'Gesendet. Die Mitteilung sollte gleich erscheinen.' : (r.error || 'Fehler')); })
+        .then(function (r) {
+          if (!r.ok) return msg(card, r.error || 'Fehler');
+          msg(card, 'Gesendet. Die Mitteilung sollte gleich erscheinen.' + (typeof r.open === 'number' && card.dataset.f
+            ? (r.open ? ' Das Logo zeigt ' + r.open + ' (offene Anmeldungen), sobald die App geschlossen ist.' : ' Im Moment ist alles beantwortet, darum zeigt das Logo keine Zahl.') : ''));
+        })
         .catch(function () { msg(card, 'Senden hat nicht geklappt.'); })
         .finally(function () { test.disabled = false; });
     });

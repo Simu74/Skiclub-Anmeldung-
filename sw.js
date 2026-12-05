@@ -1,20 +1,29 @@
 // Service Worker: zeigt Push-Mitteilungen an und setzt die Zahl auf dem App-Icon.
+// Nachrichten kommen im Format «Declarative Web Push» ({web_push: 8030, notification: {title, body, navigate, app_badge}}).
+// iPhone (ab iOS 18.4) zeigt sie und setzt die Zahl selbst; andere Browser brauchen diesen Service Worker.
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
 
 self.addEventListener('push', function (e) {
   var d = {};
-  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
-  var jobs = [self.registration.showNotification(d.title || 'Anmeldungsportal', {
-    body: d.body || '',
-    icon: 'icon.php?s=192',
-    tag: d.tag || undefined,
-    data: { url: d.url || './' }
-  })];
-  if (typeof d.badge === 'number' && self.navigator && self.navigator.setAppBadge) {
-    jobs.push(d.badge > 0 ? self.navigator.setAppBadge(d.badge) : self.navigator.clearAppBadge());
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'Anmeldungsportal', body: e.data ? e.data.text() : '' }; }
+  var n = d.notification || d;
+  var badge = n.app_badge !== undefined ? parseInt(n.app_badge, 10) : (typeof d.badge === 'number' ? d.badge : NaN);
+  var nav = self.navigator;
+  var setBadge = Promise.resolve();
+  if (!isNaN(badge) && nav && 'setAppBadge' in nav) {
+    try { setBadge = (badge > 0 ? nav.setAppBadge(badge) : nav.clearAppBadge()).catch(function () {}); } catch (err) {}
   }
-  e.waitUntil(Promise.all(jobs).catch(function () {}));
+  // Safari mit Declarative Web Push: Meldung und Zahl übernimmt das System
+  if (e.notification) { e.waitUntil(setBadge); return; }
+  e.waitUntil(setBadge.then(function () {
+    return self.registration.showNotification(n.title || 'Anmeldungsportal', {
+      body: n.body || '',
+      icon: 'icon.php?s=192',
+      tag: n.tag || undefined,
+      data: { url: n.navigate || d.url || './' }
+    });
+  }));
 });
 
 self.addEventListener('notificationclick', function (e) {
