@@ -288,6 +288,21 @@
       var prompt = card.dataset.install === 'prompt';
       // Schon installiert: Assistent ganz weg (auch unter Eltern/Einstellungen)
       card.hidden = s === 'done' || (prompt && (dismissed || s === 'desktop'));
+      // Auf dem Computer nur eingeklappt (mit «Anzeigen»), auf dem Handy offen
+      var tg = card.querySelector('[data-install-toggle]'), body = card.querySelector('[data-install-body]');
+      if (tg && body) {
+        tg.hidden = s !== 'desktop';
+        if (s !== 'desktop') body.hidden = false;
+        else if (!tg.dataset.ready) { body.hidden = true; }
+        if (!tg.dataset.ready) {
+          tg.dataset.ready = '1';
+          tg.addEventListener('click', function () {
+            body.hidden = !body.hidden;
+            tg.textContent = body.hidden ? 'Anzeigen' : 'Ausblenden';
+            tg.setAttribute('aria-expanded', body.hidden ? 'false' : 'true');
+          });
+        }
+      }
       card.querySelectorAll('[data-istate]').forEach(function (el) {
         var states = el.dataset.istate.split(' ');
         el.hidden = states.indexOf(s) < 0;
