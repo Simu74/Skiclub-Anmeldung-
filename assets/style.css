@@ -251,3 +251,11 @@ h2.inline { display: inline; }
 .kidcard details.fold { background: var(--bg, transparent); }
 details.fold.card-like { margin-bottom: 4px; }
 details.fold .famname .note { white-space: normal; }
+
+/* Push-Mitteilungen */
+.pushcard ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.pushcard h3 { margin: 0; }
+.reqbox { background: var(--warn-soft); border-radius: 12px; padding: 10px 12px; }
+.todo .todoitem.request { background: var(--warn-soft); border-left: 4px solid var(--red, #c0392b); }
+.calday.locked { opacity: .85; }
+.calday.locked .num::after { content: ' 🔒'; font-size: 10px; }

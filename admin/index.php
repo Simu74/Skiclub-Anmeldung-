@@ -66,6 +66,7 @@ layout_head($isHead ? 'Events' : 'Einsätze', admin_nav(), 'index.php');
 <div><p class="eyebrow"><?= e($config['site_name']) ?></p><h1><?= $isHead ? 'Events' : 'Meine Einsätze' ?></h1></div>
 
 <?php new_events_popup($newEvents, 'plan.php'); ?>
+<?php push_card(['csrf' => csrf_token()], true); ?>
 <?php if ($todos): ?>
 <div class="card stack todo">
   <h3>Zu erledigen</h3>

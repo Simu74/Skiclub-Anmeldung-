@@ -109,8 +109,13 @@ if (is_post()) {
                 flash('Geht nicht: zur selben Zeit schon eingeteilt für «' . $other['title'] . '».');
                 break;
             }
+            $prev = $pdo->prepare('SELECT leader_id FROM group_leaders WHERE event_id = ? AND group_no = ?');
+            $prev->execute([$id, (int)$_POST['group_no']]);
+            $prevLid = (int)$prev->fetchColumn();
             $pdo->prepare('INSERT OR REPLACE INTO group_leaders (event_id, group_no, leader_id) VALUES (?, ?, ?)')
                 ->execute([$id, (int)$_POST['group_no'], $lid]);
+            // Push an den Leiter, sobald er für eine Gruppe eingeplant ist (nur bei freigegebenen Events)
+            if ($lid && $lid !== $prevLid && $ev['status'] === 'open') push_leader_group($id, $lid);
             flash('Leiter zugewiesen.');
             break;
         case 'add_kid':

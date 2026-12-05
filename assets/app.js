@@ -148,3 +148,99 @@
     upd();
   });
 })();
+
+// ---------- Push-Mitteilungen und Zahl auf dem App-Icon
+(function () {
+  var base = document.body.getAttribute('data-base') || './';
+  var hasSW = 'serviceWorker' in navigator;
+  var regP = hasSW ? navigator.serviceWorker.register(base + 'sw.js', { scope: base }).catch(function () { return null; }) : Promise.resolve(null);
+
+  // Zahl auf dem Logo = offene, unbeantwortete Events (Elternseite setzt data-open-count)
+  var cnt = document.querySelector('[data-open-count]');
+  if (cnt && navigator.setAppBadge) {
+    var n = parseInt(cnt.getAttribute('data-open-count'), 10) || 0;
+    (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {});
+  }
+
+  var cards = document.querySelectorAll('[data-push]');
+  if (!cards.length) return;
+  var ua = navigator.userAgent;
+  var iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  var supported = hasSW && 'PushManager' in window && 'Notification' in window;
+  var key = null;
+  var b64 = function (s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+    var raw = atob(s), a = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) a[i] = raw.charCodeAt(i);
+    return a;
+  };
+  var api = function (card, action, sub) {
+    var body = { action: action, sub: sub ? sub.toJSON() : null };
+    if (card.dataset.f) body.f = card.dataset.f; else body.csrf = card.dataset.csrf;
+    return fetch(base + 'push.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); });
+  };
+  var msg = function (card, t) { var m = card.querySelector('[data-push-msg]'); if (m) { m.textContent = t || ''; m.hidden = !t; } };
+  var show = function (state) {
+    cards.forEach(function (card) {
+      var prompt = card.dataset.push === 'prompt';
+      var dismissed = false;
+      try { dismissed = localStorage.getItem('pushPromptDismissed') === '1'; } catch (e) {}
+      // Die Einladung oben nur zeigen, wenn es etwas zu tun gibt
+      card.hidden = prompt && (dismissed || !(state === 'off' || state === 'home'));
+      card.querySelectorAll('[data-state]').forEach(function (el) { el.hidden = el.dataset.state !== state; });
+    });
+  };
+  var refresh = function () {
+    if (!supported) return show(iOS && !standalone ? 'home' : 'unsupported');
+    if (iOS && !standalone) return show('home');
+    if (Notification.permission === 'denied') return show('denied');
+    regP.then(function (reg) {
+      if (!reg) return show('unsupported');
+      return reg.pushManager.getSubscription().then(function (sub) {
+        if (sub) {
+          // Abo auf dem Server auffrischen (z.B. nach neuer Installation)
+          if (Notification.permission === 'granted') api(cards[0], 'subscribe', sub).catch(function () {});
+          show('on');
+        } else show('off');
+      });
+    }).catch(function () { show('unsupported'); });
+  };
+  if (supported) fetch(base + 'push.php').then(function (r) { return r.json(); }).then(function (d) { key = d.key || null; }).catch(function () {});
+  refresh();
+
+  cards.forEach(function (card) {
+    var on = card.querySelector('[data-push-on]'), off = card.querySelector('[data-push-off]'),
+      test = card.querySelector('[data-push-test]'), dis = card.querySelector('[data-push-dismiss]');
+    if (dis) dis.addEventListener('click', function () { try { localStorage.setItem('pushPromptDismissed', '1'); } catch (e) {} card.hidden = true; });
+    if (on) on.addEventListener('click', function () {
+      msg(card, '');
+      if (!key) { msg(card, 'Bitte einen Moment warten und nochmals tippen.'); return; }
+      on.disabled = true;
+      regP.then(function (reg) {
+        return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+      }).then(function (sub) { return api(card, 'subscribe', sub); })
+        .then(function (r) { if (!r.ok) throw new Error(r.error || ''); refresh(); msg(card, 'Eingeschaltet. Danke!'); })
+        .catch(function (e) {
+          if (window.Notification && Notification.permission === 'denied') return show('denied');
+          msg(card, 'Das hat nicht geklappt. ' + (e && e.message ? e.message : ''));
+        })
+        .finally(function () { on.disabled = false; });
+    });
+    if (off) off.addEventListener('click', function () {
+      regP.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+        if (!sub) return;
+        return api(card, 'unsubscribe', sub).then(function () { return sub.unsubscribe(); });
+      }).then(function () { refresh(); msg(card, 'Mitteilungen ausgeschaltet.'); });
+    });
+    if (test) test.addEventListener('click', function () {
+      test.disabled = true;
+      regP.then(function (reg) { return reg.pushManager.getSubscription(); })
+        .then(function (sub) { return api(card, 'test', sub); })
+        .then(function (r) { msg(card, r.ok ? 'Gesendet. Die Mitteilung sollte gleich erscheinen.' : (r.error || 'Fehler')); })
+        .catch(function () { msg(card, 'Senden hat nicht geklappt.'); })
+        .finally(function () { test.disabled = false; });
+    });
+  });
+})();

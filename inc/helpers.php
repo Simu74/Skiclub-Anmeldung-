@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Release-Version, wird für alle Rollen unten auf jeder Seite angezeigt (Support). */
-const APP_VERSION = '2.0.0-rc.4';
+const APP_VERSION = '2.0.0-rc.5';
 
 const EVENT_TYPES = ['off' => 'Off Snow', 'on' => 'On Snow', 'race' => 'Rennen'];
 const EVENT_STATUS = ['draft' => 'Entwurf', 'open' => 'Freigegeben', 'cancelled' => 'Abgesagt'];
@@ -603,7 +603,7 @@ function layout_head(string $title, array $nav = [], string $active = '', ?array
 <link rel="stylesheet" href="<?= $prefix ?>assets/style.css?v=<?= asset_version('style.css') ?>">
 <style><?= skill_css() ?></style>
 </head>
-<body>
+<body data-base="<?= $prefix ?: './' ?>">
 <main class="app">
 <?php if ($m = flash()): ?><div class="toast" role="status"><?= e($m) ?></div><?php endif ?>
 <?php if ($bar): ?><div class="userbar"><span class="note">Angemeldet: <b><?= e($bar['label']) ?></b></span><a class="btn ghost small" href="<?= e($bar['href']) ?>">Abmelden</a></div><?php endif ?>
@@ -669,10 +669,21 @@ function admin_nav(): array
         // Der Admin erstellt und plant keine Events (Simon, 04.12.2026): nur Saisonplanung, Einstellungen, Statistik
         return ['saison.php' => 'Saisonplanung', 'settings.php' => 'Einstellungen', 'stats.php' => 'Statistik'];
     }
-    $nav = ['index.php' => $head ? 'Events' : 'Einsätze', 'plan.php' => 'Plan'];
+    // Leiter: «Plan» öffnet zuerst den eigenen Verfügbarkeits-Kalender (Umschalter zu den Terminen)
+    $nav = ['index.php' => $head ? 'Events' : 'Einsätze', ($head ? 'plan.php' : 'verfuegbar.php') => 'Plan'];
     // Alles, was es nicht direkt im Ablauf Erstellen → Planen → Abschliessen braucht
     $nav['settings.php'] = 'Einstellungen';
     return $nav;
+}
+
+/** Umschalter im Reiter «Plan» der Leiter: Kalender (Verfügbarkeit) und Termine (Einsätze pro Event) */
+function leader_plan_tabs(string $active): void
+{
+    echo '<div class="seg">';
+    foreach (['verfuegbar.php' => '📅 Mein Kalender', 'plan.php' => 'Termine'] as $href => $label) {
+        echo '<a class="segbtn" href="' . $href . '"' . ($active === $href ? ' aria-current="page"' : '') . '>' . $label . '</a>';
+    }
+    echo '</div>';
 }
 
 /**
