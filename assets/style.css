@@ -260,3 +260,6 @@ details.fold .famname .note { white-space: normal; }
 .calday.locked { opacity: .85; }
 .calday.locked .num::after { content: ' 🔒'; font-size: 10px; }
 pre.diag { white-space: pre-wrap; font-size: 13px; background: var(--bg, #EEF3F7); padding: 8px 10px; border-radius: 10px; margin: 0; }
+.parenttodo h2 { margin: 0; font-size: 20px; }
+.todo .todoitem.urgent { background: #FDE3E1; border-left: 4px solid var(--red); }
+@media (prefers-color-scheme: dark) { .todo .todoitem.urgent { background: #3A1A17; } }

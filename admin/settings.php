@@ -33,6 +33,7 @@ if (is_post()) {
         set_setting('report_hours', (string)max(0, min(72, (int)($_POST['report_hours'] ?? 2))));
         set_setting('reminder_hours', (string)max(1, min(168, (int)($_POST['reminder_hours'] ?? 24))));
         set_setting('reminder_mail', empty($_POST['reminder_mail']) ? '0' : '1');
+        set_setting('reminder_push', empty($_POST['reminder_push']) ? '0' : '1');
         set_setting('lock_days', (string)max(0, min(30, (int)($_POST['lock_days'] ?? 7))));
         flash(trim((string)($_POST['report_emails'] ?? '')) !== '' && !$emails ? 'Gespeichert, aber die E-Mail-Adresse ist ungültig.' : 'Einstellungen gespeichert.');
     } elseif ($isAdmin && $a === 'cron_new') {
@@ -113,6 +114,8 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
   <select id="rh" name="reminder_hours"><?php foreach ([6, 12, 24, 36, 48, 72] as $h): ?><option value="<?= $h ?>" <?= $ws['reminder_hours'] === $h ? 'selected' : '' ?>><?= $h ?> Stunden vor Anmeldeschluss</option><?php endforeach ?></select>
   <label class="switch"><span><b>Erinnerung automatisch per E-Mail</b><br><span class="note">an Familien mit E-Mail-Adresse. Für die anderen erscheint unter «Events» eine Aufgabe mit WhatsApp-Knopf.</span></span>
     <input type="checkbox" name="reminder_mail" value="1" <?= $ws['reminder_mail'] ? 'checked' : '' ?>></label>
+  <label class="switch"><span><b>Erinnerung als Push-Mitteilung</b><br><span class="note">an Eltern ohne Antwort, die Mitteilungen eingeschaltet haben (gleicher Zeitpunkt).</span></span>
+    <input type="checkbox" name="reminder_push" value="1" <?= $ws['reminder_push'] ? 'checked' : '' ?>></label>
   <label for="re">Präsenzliste (J+S) per E-Mail an</label>
   <input type="text" id="re" name="report_emails" value="<?= e($ws['report_emails']) ?>" placeholder="name@beispiel.ch, zweite@beispiel.ch" inputmode="email">
   <label for="rp">Senden</label>

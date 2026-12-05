@@ -487,6 +487,16 @@ if ($events) {
   <?php new_events_popup(new_events_since_last_visit('parents', (int)$parent['id']), ''); ?>
   <div><p class="eyebrow"><?= e($config['site_name']) ?></p><h1>Hallo <?= trim($me['name']) !== '' ? e($me['name']) : 'Familie ' . e($family['name']) ?></h1>
     <?php if (!$multi): ?><p class="note">Kümmert sich ein anderer Elternteil manchmal um die Anmeldung? Unter <a href="<?= e($self) ?>&amp;view=eltern">Eltern</a> einen eigenen Link für ihn erstellen.</p><?php endif ?></div>
+  <?php $todo = family_open_events((int)$family['id']);
+  if ($todo): $rh = workflow_settings()['reminder_hours']; ?>
+  <div class="card stack todo parenttodo">
+    <h2>📝 Zu erledigen<?= count($todo) > 1 ? ' (' . count($todo) . ')' : '' ?></h2>
+    <?php foreach ($todo as $t): $left = strtotime($t['deadline']) - time(); $urgent = $left <= $rh * 3600; ?>
+      <a class="todoitem<?= $urgent ? ' urgent' : '' ?>" href="#e<?= (int)$t['id'] ?>"><span><b><?= e($t['title']) ?></b> <span class="note"><?= fmt_date($t['date']) ?></span><br>
+        <?= $urgent ? '⏰ ' : '' ?>Bitte an- oder abmelden bis <b><?= fmt_deadline($t['deadline']) ?></b><?= $left < 86400 ? ' (noch ' . max(1, (int)ceil($left / 3600)) . ' Std.)' : '' ?></span><span aria-hidden="true">›</span></a>
+    <?php endforeach ?>
+  </div>
+  <?php endif ?>
   <?php push_card(['f' => $parent['token']], true); ?>
 
   <?php if ($events): $next = $events[0]; ?>

@@ -12,6 +12,7 @@ function workflow_settings(): array
     return [
         'reminder_hours' => max(1, (int)setting('reminder_hours', '24')),   // so viele Stunden vor Anmeldeschluss erinnern
         'reminder_mail'  => setting('reminder_mail', '1') === '1',          // E-Mail-Erinnerung automatisch senden
+        'reminder_push'  => setting('reminder_push', '1') === '1',          // Push-Erinnerung an Eltern ohne Antwort
         'report_hours'   => max(0, (int)setting('report_hours', '2')),      // so viele Stunden nach Trainingsende Präsenzliste senden
         'report_emails'  => setting('report_emails', ''),                    // Empfänger, durch Komma getrennt
         'lock_days'      => max(0, (int)setting('lock_days', '7')),          // so viele Tage vor dem Event können Leiter sich nicht mehr selbst austragen
@@ -37,6 +38,51 @@ function silent_families(int $eventId): array
             AND NOT EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = :e AND r.kid_id = k.id AND r.reason = 'Verletzt')) ORDER BY name");
     $st->execute(['e' => $eventId]);
     return $st->fetchAll();
+}
+
+/**
+ * Offene Anmeldungen einer Familie: freigegeben, Anmeldeschluss nicht vorbei, mindestens ein Kind zugelassen
+ * und nicht verletzt, und noch keine Antwort (automatische Abmeldung wegen Verletzung zählt nicht).
+ */
+function family_open_events(int $familyId): array
+{
+    $pdo = db();
+    $st = $pdo->prepare('SELECT * FROM kids WHERE family_id = ? AND active = 1');
+    $st->execute([$familyId]);
+    $kids = $st->fetchAll();
+    if (!$kids) return [];
+    $st = $pdo->prepare("SELECT e.* FROM events e WHERE e.status = 'open' AND e.deadline > datetime('now', 'localtime')
+        AND NOT EXISTS (SELECT 1 FROM registrations r JOIN kids k ON k.id = r.kid_id WHERE r.event_id = e.id AND k.family_id = ? AND r.reason <> 'Verletzt')
+        ORDER BY e.deadline, e.date");
+    $st->execute([$familyId]);
+    return array_values(array_filter($st->fetchAll(), function ($ev) use ($kids) {
+        foreach ($kids as $k) {
+            if ((int)$k['skill'] >= (int)$ev['min_skill'] && !kid_injured($k, $ev['date'])) return true;
+        }
+        return false;
+    }));
+}
+
+/** Push-Erinnerung an Eltern, die für dieses Event noch nicht geantwortet haben. Gibt die Anzahl Zustellungen zurück. */
+function send_reminder_push(array $ev): int
+{
+    $pdo = db();
+    $pdo->prepare("UPDATE events SET push_reminder_at = datetime('now', 'localtime') WHERE id = ?")->execute([(int)$ev['id']]);
+    $msgs = [];
+    $open = [];
+    foreach ($pdo->query('SELECT s.*, p.token, p.family_id FROM push_subs s JOIN parents p ON p.id = s.parent_id') as $s) {
+        $fid = (int)$s['family_id'];
+        $open[$fid] ??= family_open_events($fid);
+        if (!in_array((int)$ev['id'], array_map('intval', array_column($open[$fid], 'id')), true)) continue;
+        $msgs[] = [$s, [
+            'title' => '⏰ Anmeldung nicht vergessen: ' . $ev['title'],
+            'body'  => fmt_date($ev['date']) . ' · Anmeldeschluss ' . fmt_deadline($ev['deadline']),
+            'url'   => base_url() . '/?f=' . $s['token'] . '#e' . (int)$ev['id'],
+            'badge' => count($open[$fid]),
+            'tag'   => 'event-' . (int)$ev['id'],
+        ]];
+    }
+    return push_send($msgs);
 }
 
 /** Zeitpunkt (Unix) des Trainingsendes: Endzeit aus «13:00–16:00», sonst Start + 3 h, sonst 18:00. */
@@ -242,6 +288,13 @@ function run_due_tasks(bool $force = false): array
             if (!reminder_due($ev)) continue;
             [$sent, $noMail] = send_reminder_mails($ev);
             $log[] = "Erinnerung {$ev['title']} {$ev['date']}: $sent E-Mails, $noMail Familien ohne E-Mail";
+        }
+    }
+    if ($ws['reminder_push']) {
+        foreach ($pdo->query("SELECT * FROM events WHERE status = 'open' AND push_reminder_at IS NULL AND deadline > datetime('now', 'localtime')")->fetchAll() as $ev) {
+            if (!reminder_due($ev)) continue;
+            $n = send_reminder_push($ev);
+            $log[] = "Push-Erinnerung {$ev['title']} {$ev['date']}: $n Mitteilungen";
         }
     }
     if ($ws['report_emails'] !== '') {

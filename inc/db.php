@@ -400,6 +400,9 @@ function migrate_v2(PDO $pdo): void
             last_ok TEXT
         )');
     }
+    if (!has_column($pdo, 'events', 'push_reminder_at')) {
+        $pdo->exec('ALTER TABLE events ADD COLUMN push_reminder_at TEXT');
+    }
     // Abmelde-Anfragen der Leiter in der Sperrfrist
     if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'leader_requests'")->fetchColumn()) {
         $pdo->exec('CREATE TABLE leader_requests (
