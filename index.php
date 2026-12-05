@@ -233,7 +233,7 @@ if (is_post()) {
             $name = array_column($kids, 'first_name', 'id')[$id];
             flash($on ? "$name ist als verletzt gemeldet und gilt bei allen Trainings als abgemeldet." : "Gute Besserung gehabt! $name kann wieder angemeldet werden.");
         }
-        redirect($self . '&view=kinder');
+        redirect($self . '&view=kinder#kind-' . $id);
     }
 
     if ($action === 'kid') {
@@ -248,7 +248,7 @@ if (is_post()) {
             ]);
             flash('Angaben gespeichert.');
         }
-        redirect($self . '&view=kinder');
+        redirect($self . '&view=kinder#kind-' . $id);
     }
 }
 
@@ -337,24 +337,37 @@ endif;
 
 if ($view === 'kinder'): ?>
   <div><p class="eyebrow">Einmal erfasst, immer vorgewählt</p><h1>Meine Kinder</h1></div>
-  <?php foreach ($kids as $k): ?>
-    <form method="post" class="card"><?= csrf_field() ?>
-      <input type="hidden" name="action" value="kid"><input type="hidden" name="kid_id" value="<?= (int)$k['id'] ?>">
-      <div class="row between"><h2><?= e($k['first_name']) ?> <?= e($family['name']) ?></h2>
-        <span class="row tight"><span class="piste p-<?= piste((int)$k['skill']) ?>"></span><span class="note"><?= e(skill_name($k['skill'])) ?></span></span></div>
-      <p class="note">Jahrgang <?= (int)$k['birth_year'] ?> · Rennkategorie <?= e(race_category((int)$k['birth_year'])) ?><?= $k['injured'] ? ' · <span class="pill injured">' . e(injured_label($k)) . '</span>' : '' ?></p>
-      <label for="em-<?= (int)$k['id'] ?>">Notfallnummer</label>
-      <input type="tel" id="em-<?= (int)$k['id'] ?>" name="emergency_phone" value="<?= e($k['emergency_phone']) ?>" placeholder="079 123 45 67">
-      <label for="he-<?= (int)$k['id'] ?>">Allergien, Medikamente, Hinweise</label>
-      <textarea id="he-<?= (int)$k['id'] ?>" name="health" rows="2" placeholder="z.B. Nussallergie"><?= e($k['health']) ?></textarea>
-      <?php render_fields(form_fields('kid'), extra_values($k['extra']), 'extra', 'kx' . (int)$k['id']); ?>
-      <p class="note">Diese Angaben sehen nur die Leiter. Die Stufe setzt die Leitung.</p>
-      <button class="btn ghost">Speichern</button>
-    </form>
-    <form method="post" class="card stack"><?= csrf_field() ?>
+  <?php $kidFields = form_fields('kid');
+  foreach ($kids as $k):
+      $kx = extra_values($k['extra']);
+      $miss = missing_fields($kidFields, $kx);
+      $filled = array_filter([
+          $k['emergency_phone'] !== '' ? 'Notfall ' . $k['emergency_phone'] : '',
+          $k['health'] !== '' ? 'Hinweise erfasst' : '',
+      ]);
+      $openKid = (int)($_GET['kind'] ?? 0) === (int)$k['id']; ?>
+  <div class="card stack kidcard" id="kind-<?= (int)$k['id'] ?>">
+    <div class="row between"><h2><?= e($k['first_name']) ?> <?= e($family['name']) ?></h2>
+      <span class="row tight"><span class="piste p-<?= piste((int)$k['skill']) ?>"></span><span class="note"><?= e(skill_name($k['skill'])) ?></span></span></div>
+    <p class="note">Jahrgang <?= (int)$k['birth_year'] ?> · Rennkategorie <?= e(race_category((int)$k['birth_year'])) ?><?= $k['injured'] ? ' · <span class="pill injured">' . e(injured_label($k)) . '</span>' : '' ?></p>
+    <details class="fam fold" <?= $openKid ? 'open' : '' ?>>
+      <summary><span class="famname"><b>Angaben</b><span class="note"><?= $miss
+          ? '<span class="warnline">Bitte ergänzen: ' . e(implode(', ', $miss)) . '</span>'
+          : ($filled ? e(implode(' · ', $filled)) : 'Notfallnummer, Allergien, Hinweise') ?></span></span></summary>
+      <form method="post" class="fambody stack"><?= csrf_field() ?>
+        <input type="hidden" name="action" value="kid"><input type="hidden" name="kid_id" value="<?= (int)$k['id'] ?>">
+        <label for="em-<?= (int)$k['id'] ?>">Notfallnummer</label>
+        <input type="tel" id="em-<?= (int)$k['id'] ?>" name="emergency_phone" value="<?= e($k['emergency_phone']) ?>" placeholder="079 123 45 67">
+        <label for="he-<?= (int)$k['id'] ?>">Allergien, Medikamente, Hinweise</label>
+        <textarea id="he-<?= (int)$k['id'] ?>" name="health" rows="2" placeholder="z.B. Nussallergie"><?= e($k['health']) ?></textarea>
+        <?php render_fields($kidFields, $kx, 'extra', 'kx' . (int)$k['id']); ?>
+        <p class="note">Diese Angaben sehen nur die Leiter. Die Stufe setzt die Leitung.</p>
+        <button class="btn ghost">Speichern</button>
+      </form>
+    </details>
+    <form method="post" class="stack"><?= csrf_field() ?>
       <input type="hidden" name="action" value="injury"><input type="hidden" name="kid_id" value="<?= (int)$k['id'] ?>">
       <?php if ($k['injured']): ?>
-        <div class="row between"><b><?= e($k['first_name']) ?></b><span class="pill injured"><?= e(injured_label($k)) ?></span></div>
         <?php if ($k['injured_note'] !== ''): ?><p class="note"><?= e($k['injured_note']) ?></p><?php endif ?>
         <p class="note"><?= e($k['first_name']) ?> gilt bei allen Trainings als abgemeldet<?= $k['injured_until'] !== '' ? ' bis ' . e(date('d.m.Y', strtotime($k['injured_until']))) . ', danach automatisch wieder anmeldbar' : '' ?>.</p>
         <button class="btn" name="injured" value="0">Wieder gesund</button>
@@ -377,14 +390,18 @@ if ($view === 'kinder'): ?>
           </div></details>
       <?php endif ?>
     </form>
+  </div>
   <?php endforeach ?>
   <?php if (!$kids): ?><div class="card"><p>Noch keine Kinder erfasst. Bitte bei der Leitung melden.</p></div><?php endif ?>
   <?php if ($famFields = form_fields('family')): ?>
-    <form method="post" class="card stack"><?= csrf_field() ?><input type="hidden" name="action" value="family_extra">
-      <h2>Angaben zur Familie</h2>
-      <?php render_fields($famFields, extra_values($family['extra']), 'extra', 'fx'); ?>
-      <button class="btn ghost">Speichern</button>
-    </form>
+    <?php $fmiss = missing_fields($famFields, extra_values($family['extra'])); ?>
+    <details class="fam fold card-like" <?= isset($_GET['familie']) ? 'open' : '' ?>>
+      <summary><span class="famname"><b>Angaben zur Familie</b><span class="note"><?= $fmiss ? '<span class="warnline">Bitte ergänzen: ' . e(implode(', ', $fmiss)) . '</span>' : 'antippen zum Ansehen oder Ändern' ?></span></span></summary>
+      <form method="post" class="fambody stack"><?= csrf_field() ?><input type="hidden" name="action" value="family_extra">
+        <?php render_fields($famFields, extra_values($family['extra']), 'extra', 'fx'); ?>
+        <button class="btn ghost">Speichern</button>
+      </form>
+    </details>
   <?php endif ?>
   <p class="note">Ein Kind fehlt oder ist neu? Bitte der Leitung melden. Die Daten werden nur für das Training verwendet.</p>
 <?php
