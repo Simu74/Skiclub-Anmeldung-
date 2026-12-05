@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Release-Version, wird für alle Rollen unten auf jeder Seite angezeigt (Support). */
-const APP_VERSION = '2.0.0-rc.1';
+const APP_VERSION = '2.0.0-rc.2';
 
 const EVENT_TYPES = ['off' => 'Off Snow', 'on' => 'On Snow', 'race' => 'Rennen'];
 const EVENT_STATUS = ['draft' => 'Entwurf', 'open' => 'Freigegeben', 'cancelled' => 'Abgesagt'];
@@ -720,13 +720,34 @@ function store_upload(int $eventId, ?array $file): string
     return 'Anhang hochgeladen.';
 }
 
+/**
+ * Standard-Anmeldeschluss (immer 20:00, beim Event änderbar):
+ * Rennen am Mittwoch vor dem Termin, Mittwoch-Events am Dienstag, Samstag/Sonntag und alle anderen zwei Tage vorher.
+ * $days >= 0 = in der Vorlage fest eingestellte Anzahl Tage vorher, -1 = diese Regel.
+ */
+function default_deadline(string $date, string $kind = 'off', int $days = -1): string
+{
+    $t = strtotime($date);
+    if ($days >= 0) {
+        $d = strtotime("-$days days", $t);
+    } elseif ($kind === 'race') {
+        $d = strtotime('-1 day', $t);
+        while ((int)date('w', $d) !== 3) $d = strtotime('-1 day', $d);
+    } elseif ((int)date('w', $t) === 3) {
+        $d = strtotime('-1 day', $t);
+    } else {
+        $d = strtotime('-2 days', $t);
+    }
+    return date('Y-m-d', $d) . ' 20:00';
+}
+
 /** Neues Event (Entwurf) aus einer Vorlage für ein bestimmtes Datum. */
 function event_from_template(array $t, string $date): array
 {
     return [
         'id' => 0, 'category_id' => $t['category_id'], 'title' => $t['title'], 'date' => $date, 'time_text' => $t['time_text'],
         'place' => $t['place'], 'meeting' => $t['meeting'] ?? '', 'pickup' => $t['pickup'] ?? '', 'material' => $t['material'], 'details' => $t['details'], 'min_skill' => $t['min_skill'],
-        'deadline' => date('Y-m-d', strtotime($date . ' -' . (int)$t['deadline_days'] . ' days')) . ' 20:00', 'info' => '', 'status' => 'draft',
+        'deadline' => default_deadline($date, categories()[$t['category_id'] ?? 0]['kind'] ?? 'off', (int)$t['deadline_days']), 'info' => '', 'status' => 'draft',
     ];
 }
 

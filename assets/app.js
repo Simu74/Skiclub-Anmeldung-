@@ -37,6 +37,29 @@
     });
   });
 
+  // Anmeldeschluss automatisch aus Datum und Kategorie (wie default_deadline() in PHP), bis er von Hand geändert wird
+  var dlForm = document.querySelector('form[data-deadline-rule]');
+  if (dlForm) {
+    var dDate = dlForm.querySelector('#date'), dCat = dlForm.querySelector('#category_id'), dDl = dlForm.querySelector('#deadline');
+    var manual = false;
+    if (dDl) dDl.addEventListener('input', function () { manual = true; });
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var calc = function () {
+      if (manual || !dDate || !dDl || !dDate.value) return;
+      var p = dDate.value.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
+      var days = parseInt(dlForm.dataset.deadlineRule, 10);
+      var opt = dCat && dCat.options[dCat.selectedIndex];
+      var kind = opt ? opt.dataset.kind : '';
+      if (days >= 0) d.setDate(d.getDate() - days);
+      else if (kind === 'race') { do { d.setDate(d.getDate() - 1); } while (d.getDay() !== 3); }
+      else if (d.getDay() === 3) d.setDate(d.getDate() - 1);
+      else d.setDate(d.getDate() - 2);
+      dDl.value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T20:00';
+    };
+    if (dDate) dDate.addEventListener('change', calc);
+    if (dCat) dCat.addEventListener('change', calc);
+  }
+
   // Kopieren
   document.querySelectorAll('[data-copy]').forEach(function (b) {
     b.addEventListener('click', function () {
