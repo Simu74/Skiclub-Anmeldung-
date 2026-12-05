@@ -387,6 +387,16 @@ function migrate_v2(PDO $pdo): void
             $ins->execute([$ch, $key, $name, $subj, $body, $i + 1]);
         }
     }
+    // Rennmeldung: Swiss-Ski-Nummer, Geschlecht und Nachname (falls anders als Familie) pro Kind, Meldeformulare der Veranstalter
+    if (!has_column($pdo, 'kids', 'swiss_ski_nr')) {
+        $pdo->exec("ALTER TABLE kids ADD COLUMN swiss_ski_nr TEXT NOT NULL DEFAULT ''");
+        $pdo->exec("ALTER TABLE kids ADD COLUMN gender TEXT NOT NULL DEFAULT ''");
+        $pdo->exec("ALTER TABLE kids ADD COLUMN last_name TEXT NOT NULL DEFAULT ''");
+    }
+    if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'race_forms'")->fetchColumn()) {
+        $pdo->exec("CREATE TABLE race_forms (id INTEGER PRIMARY KEY, name TEXT NOT NULL, orig_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')))");
+        $pdo->exec('ALTER TABLE events ADD COLUMN race_form_id INTEGER');
+    }
     // Gespeicherte Plan-Filter der Hauptleiter
     if (!has_column($pdo, 'leaders', 'plan_filters')) {
         $pdo->exec("ALTER TABLE leaders ADD COLUMN plan_filters TEXT NOT NULL DEFAULT '[]'");

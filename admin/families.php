@@ -2,13 +2,19 @@
 declare(strict_types=1);
 require dirname(__DIR__) . '/inc/bootstrap.php';
 
-require_leader('hauptleiter');
+$me = require_leader('hauptleiter');
+$isAdmin = has_role($me, 'admin');
 $pdo = db();
 
 if (is_post()) {
     csrf_check();
     $a = $_POST['action'] ?? '';
     $fid = (int)($_POST['family_id'] ?? 0);
+    // Hauptleiter stufen nur ein und melden verletzt. Familien erfassen und bearbeiten macht der Admin.
+    if (!$isAdmin && !in_array($a, ['skill', 'injury', 'apply_skill', 'feedback_done'], true)) {
+        http_response_code(403);
+        exit('Familien erfasst und bearbeitet der Admin.');
+    }
     switch ($a) {
         case 'add_family':
             $name = trim((string)$_POST['name']);
@@ -110,14 +116,17 @@ if (is_post()) {
         case 'add_kid':
             $name = trim((string)$_POST['first_name']);
             if ($name !== '' && (int)$_POST['birth_year'] > 2000) {
-                $pdo->prepare('INSERT INTO kids (family_id, first_name, birth_year, skill) VALUES (?, ?, ?, ?)')
-                    ->execute([$fid, $name, (int)$_POST['birth_year'], skill_clamp((int)$_POST['skill'])]);
+                $pdo->prepare('INSERT INTO kids (family_id, first_name, birth_year, skill, gender, swiss_ski_nr) VALUES (?, ?, ?, ?, ?, ?)')
+                    ->execute([$fid, $name, (int)$_POST['birth_year'], skill_clamp((int)$_POST['skill']), gender_norm((string)($_POST['gender'] ?? '')),
+                        preg_replace('/\s+/', '', mb_substr((string)($_POST['swiss_ski_nr'] ?? ''), 0, 20))]);
                 flash("$name hinzugefügt.");
             }
             break;
         case 'edit_kid':
-            $pdo->prepare('UPDATE kids SET first_name = ?, birth_year = ?, skill = ?, active = ? WHERE id = ?')->execute([
-                trim((string)$_POST['first_name']), (int)$_POST['birth_year'], skill_clamp((int)$_POST['skill']), empty($_POST['active']) ? 0 : 1, (int)$_POST['kid_id'],
+            $pdo->prepare('UPDATE kids SET first_name = ?, birth_year = ?, skill = ?, active = ?, last_name = ?, swiss_ski_nr = ?, gender = ? WHERE id = ?')->execute([
+                trim((string)$_POST['first_name']), (int)$_POST['birth_year'], skill_clamp((int)$_POST['skill']), empty($_POST['active']) ? 0 : 1,
+                trim(mb_substr((string)($_POST['last_name'] ?? ''), 0, 60)), preg_replace('/\s+/', '', mb_substr((string)($_POST['swiss_ski_nr'] ?? ''), 0, 20)),
+                gender_norm((string)($_POST['gender'] ?? '')), (int)$_POST['kid_id'],
             ]);
             flash('Gespeichert.');
             break;
@@ -163,20 +172,20 @@ if (isset($_GET['export'])) {
     $kf = form_fields('kid');
     $ff = form_fields('family');
     $rows = [array_merge(['Familie', 'Telefon Eltern', 'Vorname', 'Jahrgang', 'Stufe', 'Notfallnummer', 'Hinweise', 'Aktiv',
-        'Elternteil 1', 'E-Mail', 'Elternteil 2', 'Telefon Elternteil 2', 'E-Mail Elternteil 2'], array_column($kf, 'label'), array_column($ff, 'label'))];
+        'Elternteil 1', 'E-Mail', 'Elternteil 2', 'Telefon Elternteil 2', 'E-Mail Elternteil 2', 'Swiss-Ski-Nummer', 'Geschlecht'], array_column($kf, 'label'), array_column($ff, 'label'))];
     $pb = parents_by_family();
-    foreach ($pdo->query('SELECT f.id AS fid, f.name, f.extra AS fextra, k.extra AS kextra, k.first_name, k.birth_year, k.skill, k.emergency_phone, k.health, k.active
+    foreach ($pdo->query('SELECT f.id AS fid, f.name, f.extra AS fextra, k.extra AS kextra, k.first_name, k.birth_year, k.skill, k.emergency_phone, k.health, k.active, k.swiss_ski_nr, k.gender
         FROM families f LEFT JOIN kids k ON k.family_id = f.id ORDER BY f.name, k.birth_year') as $r) {
         [$p1, $p2] = array_pad($pb[$r['fid']] ?? [], 2, ['name' => '', 'phone' => '', 'email' => '']);
         $rows[] = [$r['name'], $p1['phone'], (string)$r['first_name'], $r['birth_year'] !== null ? (int)$r['birth_year'] : '',
             $r['skill'] !== null ? skill_name((int)$r['skill']) : '', (string)$r['emergency_phone'], (string)$r['health'], $r['first_name'] === null ? '' : ($r['active'] ? 'ja' : 'nein'),
-            $p1['name'], $p1['email'], $p2['name'], $p2['phone'], $p2['email']];
+            $p1['name'], $p1['email'], $p2['name'], $p2['phone'], $p2['email'], (string)$r['swiss_ski_nr'], (string)$r['gender']];
         $kv = extra_values($r['kextra']);
         $fv = extra_values($r['fextra']);
         foreach ($kf as $f) $rows[array_key_last($rows)][] = (string)($kv[$f['id']] ?? '');
         foreach ($ff as $f) $rows[array_key_last($rows)][] = (string)($fv[$f['id']] ?? '');
     }
-    xlsx_download('familien-' . date('Y-m-d') . '.xlsx', 'Familien', $rows, array_merge([18, 16, 14, 10, 11, 16, 30, 7, 14, 24, 14, 16, 24], array_fill(0, count($kf) + count($ff), 20)));
+    xlsx_download('familien-' . date('Y-m-d') . '.xlsx', 'Familien', $rows, array_merge([18, 16, 14, 10, 11, 16, 30, 7, 14, 24, 14, 16, 24, 16, 10], array_fill(0, count($kf) + count($ff), 20)));
 }
 
 $families = $pdo->query('SELECT * FROM families ORDER BY name')->fetchAll();
@@ -197,10 +206,10 @@ foreach ($pdo->query("SELECT fb.kid_id, fb.kind, fb.skill, fb.text, fb.created_a
     if (count($recentByKid[$fb['kid_id']] ?? []) < 3) $recentByKid[$fb['kid_id']][] = $fb;
 }
 
-layout_head('Familien', admin_nav(), settings_home()[0]);
+layout_head($isAdmin ? 'Familien' : 'Kinder einstufen', admin_nav(), settings_home()[0]);
 ?>
-<div><p class="eyebrow"><a href="<?= settings_home()[0] ?>">← <?= settings_home()[1] ?></a></p><h1>Familien &amp; Kinder</h1>
-  <p class="note"><?= count($families) ?> Familien, <?= $nKids ?> aktive Kinder. Jeder Elternteil bekommt einen persönlichen Link, kein Passwort. Mehrere Elternteile einer Familie sehen dieselben Kinder.</p></div>
+<div><p class="eyebrow"><a href="<?= settings_home()[0] ?>">← <?= settings_home()[1] ?></a></p><h1><?= $isAdmin ? 'Familien &amp; Kinder' : 'Kinder einstufen' ?></h1>
+  <p class="note"><?= count($families) ?> Familien, <?= $nKids ?> aktive Kinder. <?= $isAdmin ? 'Jeder Elternteil bekommt einen persönlichen Link, kein Passwort. Mehrere Elternteile einer Familie sehen dieselben Kinder.' : 'Hier stufst du die Kinder ein und meldest Verletzungen. Familien erfassen und bearbeiten macht der Admin.' ?></p></div>
 
 <?php if ($openFeedback): ?>
 <div class="card">
@@ -220,6 +229,7 @@ layout_head('Familien', admin_nav(), settings_home()[0]);
 </div>
 <?php endif ?>
 
+<?php if ($isAdmin): ?>
 <details class="card" <?= $families ? '' : 'open' ?>><summary class="btn small">+ Familie erfassen</summary>
   <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="add_family">
     <label for="fname">Familienname</label><input type="text" id="fname" name="name" required placeholder="z.B. Imhof">
@@ -229,6 +239,7 @@ layout_head('Familien', admin_nav(), settings_home()[0]);
     <button class="btn">Speichern</button>
   </form>
 </details>
+<?php endif ?>
 
 <p class="note">Stufen: <?= implode(' · ', array_map(fn($l) => '<span class="piste p-' . piste($l['level']) . '"></span> ' . e($l['name']), skill_levels())) ?>. Nach Stufe werden die Gruppen eingeteilt.<?php if (has_role(current_leader(), 'admin')): ?> <a href="skills.php">Stufen bearbeiten</a><?php endif ?></p>
 
@@ -248,7 +259,7 @@ layout_head('Familien', admin_nav(), settings_home()[0]);
     <form method="post" class="gkid<?= $k['active'] ? '' : ' inactive' ?>"><?= csrf_field() ?><input type="hidden" name="action" value="skill">
       <input type="hidden" name="kid_id" value="<?= (int)$k['id'] ?>"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
       <span class="piste p-<?= piste((int)$k['skill']) ?>"></span>
-      <span class="nm"><b><?= e($k['first_name']) ?></b> <span class="note"><?= (int)$k['birth_year'] ?> · <?= e(race_category((int)$k['birth_year'])) ?><?= $k['active'] ? '' : ' · inaktiv' ?></span>
+      <span class="nm"><b><?= e($k['first_name']) ?></b> <span class="note"><?= (int)$k['birth_year'] ?> · <?= e(race_category((int)$k['birth_year'])) ?><?= $k['gender'] !== '' ? ' · ' . ($k['gender'] === 'm' ? 'm' : 'w') : '' ?><?= $k['swiss_ski_nr'] !== '' ? ' · Swiss-Ski ' . e($k['swiss_ski_nr']) : '' ?><?= $k['active'] ? '' : ' · inaktiv' ?></span>
         <?php if ($k['health'] !== ''): ?><br><span class="health">⚕︎ <?= e($k['health']) ?></span><?php endif ?>
         <?php foreach ($recentByKid[$k['id']] ?? [] as $fb): ?><br><span class="note"><?= date('d.m.', strtotime($fb['created_at'])) ?> <?= FEEDBACK_KINDS[$fb['kind']] ?>: <?= $fb['skill'] ? e(skill_name($fb['skill'])) . ' ' : '' ?><?= e($fb['text']) ?></span><?php endforeach ?></span>
       <select name="skill" data-autosubmit aria-label="Stufe <?= e($k['first_name']) ?>">
@@ -294,18 +305,19 @@ layout_head('Familien', admin_nav(), settings_home()[0]);
         <?php foreach ($sum as $lbl => $val): ?><dt><?= e($lbl) ?></dt><dd><?= e($val) ?></dd><?php endforeach ?>
         <?php foreach ($kidSum as $kn => $vals): foreach ($vals as $lbl => $val): ?><dt><?= e($kn) ?>: <?= e($lbl) ?></dt><dd><?= e($val) ?></dd><?php endforeach; endforeach ?>
       </dl><?php endif ?>
-      <details class="sheet"><summary class="btn ghost small">Angaben bearbeiten</summary>
+      <?php if ($isAdmin): ?><details class="sheet"><summary class="btn ghost small">Angaben bearbeiten</summary>
         <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="extra"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
           <?php render_fields(array_map(fn($x) => ['required' => 0] + $x, $famF), extra_values($f['extra']), 'extra', 'afx' . (int)$f['id']); ?>
           <?php foreach ($kids as $k): ?><p class="eyebrow"><?= e($k['first_name']) ?></p>
             <?php render_fields(array_map(fn($x) => ['required' => 0] + $x, $kidF), extra_values($k['extra']), 'kidextra[' . (int)$k['id'] . ']', 'akx' . (int)$k['id']); ?>
           <?php endforeach ?>
           <button class="btn ghost small">Speichern</button>
-        </form></details>
+        </form></details><?php endif ?>
     </div>
   </details>
   <?php endif ?>
-  <details><summary class="note">Bearbeiten, Kind hinzufügen, löschen</summary>
+  <?php if ($isAdmin): ?>
+  <details><summary class="note">Bearbeiten, Swiss-Ski-Nummer, Kind hinzufügen, löschen</summary>
     <div class="stack">
       <form method="post" class="stack"><?= csrf_field() ?><input type="hidden" name="action" value="edit_family"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
         <label for="fn-<?= (int)$f['id'] ?>">Familienname</label><input type="text" id="fn-<?= (int)$f['id'] ?>" name="name" value="<?= e($f['name']) ?>">
@@ -336,18 +348,28 @@ layout_head('Familien', admin_nav(), settings_home()[0]);
       <?php endif ?>
 
       <?php foreach ($kidsBy[$f['id']] ?? [] as $k): $kid = (int)$k['id']; ?>
-      <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="action" value="edit_kid"><input type="hidden" name="kid_id" value="<?= $kid ?>"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
-        <input type="text" name="first_name" value="<?= e($k['first_name']) ?>" aria-label="Vorname" class="grow">
-        <input type="number" name="birth_year" value="<?= (int)$k['birth_year'] ?>" aria-label="Jahrgang" class="year">
-        <input type="hidden" name="skill" value="<?= (int)$k['skill'] ?>">
-        <label class="row tight"><input type="checkbox" name="active" value="1" <?= $k['active'] ? 'checked' : '' ?>> aktiv</label>
-        <button class="btn ghost small">Speichern</button></form>
+      <form method="post" class="kidedit stack"><?= csrf_field() ?><input type="hidden" name="action" value="edit_kid"><input type="hidden" name="kid_id" value="<?= $kid ?>"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
+        <p class="eyebrow">Kind: <?= e($k['first_name']) ?></p>
+        <div class="row nowrap">
+          <input type="text" name="first_name" value="<?= e($k['first_name']) ?>" aria-label="Vorname" class="grow">
+          <input type="number" name="birth_year" value="<?= (int)$k['birth_year'] ?>" aria-label="Jahrgang" class="year">
+        </div>
+        <input type="text" name="last_name" value="<?= e($k['last_name']) ?>" placeholder="Nachname, nur falls nicht «<?= e($f['name']) ?>»" aria-label="Nachname (falls anders als Familienname)">
+        <label class="kidfield">Swiss-Ski-Nummer<input type="text" name="swiss_ski_nr" value="<?= e($k['swiss_ski_nr']) ?>" inputmode="numeric" maxlength="20" placeholder="z.B. 512345"></label>
+        <div class="row nowrap">
+          <label class="kidfield">Geschlecht<select name="gender"><option value="">–</option><option value="m" <?= $k['gender'] === 'm' ? 'selected' : '' ?>>m</option><option value="w" <?= $k['gender'] === 'w' ? 'selected' : '' ?>>w</option></select></label>
+          <input type="hidden" name="skill" value="<?= (int)$k['skill'] ?>">
+          <label class="row tight"><input type="checkbox" name="active" value="1" <?= $k['active'] ? 'checked' : '' ?>> aktiv</label>
+          <button class="btn ghost small grow">Speichern</button>
+        </div></form>
       <?php endforeach ?>
 
       <form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="action" value="add_kid"><input type="hidden" name="family_id" value="<?= (int)$f['id'] ?>">
         <input type="text" name="first_name" placeholder="Vorname" aria-label="Vorname neues Kind" class="grow" required>
         <input type="number" name="birth_year" placeholder="Jahrgang" aria-label="Jahrgang" class="year" required>
         <select name="skill" aria-label="Stufe"><?php foreach (skills() as $sv => $sl): ?><option value="<?= $sv ?>"><?= e($sl) ?></option><?php endforeach ?></select>
+        <select name="gender" aria-label="Geschlecht"><option value="">m/w</option><option value="m">m</option><option value="w">w</option></select>
+        <input type="text" name="swiss_ski_nr" placeholder="Swiss-Ski-Nr." aria-label="Swiss-Ski-Nummer" inputmode="numeric" maxlength="20" class="year">
         <button class="btn ghost small">+ Kind</button></form>
 
       <?php if (count($families) > 1): ?>
@@ -364,17 +386,18 @@ layout_head('Familien', admin_nav(), settings_home()[0]);
         <button class="btn red small">Löschen</button></form>
     </div>
   </details>
+  <?php endif ?>
   </div>
 </details>
 <?php endforeach ?>
 </div>
 
-<details class="card"><summary><b>Excel Import / Export</b></summary>
+<details class="card"><summary><b><?= $isAdmin ? 'Excel Import / Export' : 'Excel Export' ?></b></summary>
   <div class="stack">
-    <p class="note">Alle Familien und Kinder als Excel herunterladen, in Excel ergänzen und wieder hochladen. Vor dem Übernehmen siehst du eine Vorschau.</p>
+    <p class="note"><?= $isAdmin ? 'Alle Familien und Kinder als Excel herunterladen, in Excel ergänzen (z.B. Swiss-Ski-Nummern) und wieder hochladen. Vor dem Übernehmen siehst du eine Vorschau.' : 'Alle Familien und Kinder als Excel herunterladen.' ?></p>
     <div class="row">
       <a class="btn ghost small" href="families.php?export=1">Export Excel</a>
-      <a class="btn ghost small" href="import.php?art=familien">Import Excel</a>
+      <?php if ($isAdmin): ?><a class="btn ghost small" href="import.php?art=familien">Import Excel</a><?php endif ?>
     </div>
   </div>
 </details>

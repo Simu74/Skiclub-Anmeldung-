@@ -50,10 +50,11 @@ layout_head('Saisonplanung', admin_nav(), 'saison.php');
 
 <section class="card stack">
   <div class="row between"><h2>Event-Vorlagen &amp; Kategorien</h2><span class="pill"><?= $nTpl ?> Vorlagen</span></div>
-  <p class="note">Vorlagen füllen neue Events vor (Zeit, Ort, Treffpunkt, Material, Anmeldeschluss). Rennkategorien bestimmen die Kategorie der Kinder nach Jahrgang.</p>
+  <p class="note">Vorlagen füllen neue Events vor (Zeit, Ort, Treffpunkt, Material, Anmeldeschluss). Rennkategorien bestimmen die Kategorie der Kinder nach Jahrgang. Meldeformulare der Veranstalter füllt die App bei Rennen mit den angemeldeten Kindern.</p>
   <div class="btnrow">
     <a class="btn small" href="templates.php">Vorlagen &amp; Kategorien</a>
     <a class="btn ghost small" href="racecats.php">Rennkategorien (<?= $nRace ?>)</a>
+    <a class="btn ghost small" href="meldeformulare.php">Meldeformulare (<?= count(race_forms()) ?>)</a>
   </div>
 </section>
 
