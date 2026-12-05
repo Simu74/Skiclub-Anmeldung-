@@ -400,6 +400,19 @@ function migrate_v2(PDO $pdo): void
             last_ok TEXT
         )');
     }
+    // Abmelde-Anfragen der Leiter in der Sperrfrist
+    if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'leader_requests'")->fetchColumn()) {
+        $pdo->exec('CREATE TABLE leader_requests (
+            id INTEGER PRIMARY KEY,
+            event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+            leader_id INTEGER NOT NULL REFERENCES leaders(id) ON DELETE CASCADE,
+            reason TEXT NOT NULL DEFAULT \'\',
+            status TEXT NOT NULL DEFAULT \'open\',
+            created_at TEXT NOT NULL,
+            decided_by INTEGER,
+            decided_at TEXT
+        )');
+    }
     // Anmeldeschluss nach Regel (Simon 05.12.2026): alle Vorlagen auf «automatisch» (-1) umstellen, einmalig
     if (!$pdo->query("SELECT value FROM settings WHERE key = 'deadline_rule'")->fetchColumn()) {
         $pdo->exec("UPDATE event_templates SET deadline_days = -1");

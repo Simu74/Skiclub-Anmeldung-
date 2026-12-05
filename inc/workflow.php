@@ -14,6 +14,7 @@ function workflow_settings(): array
         'reminder_mail'  => setting('reminder_mail', '1') === '1',          // E-Mail-Erinnerung automatisch senden
         'report_hours'   => max(0, (int)setting('report_hours', '2')),      // so viele Stunden nach Trainingsende Präsenzliste senden
         'report_emails'  => setting('report_emails', ''),                    // Empfänger, durch Komma getrennt
+        'lock_days'      => max(0, (int)setting('lock_days', '7')),          // so viele Tage vor dem Event können Leiter sich nicht mehr selbst austragen
     ];
 }
 
@@ -275,7 +276,88 @@ function head_todos(): array
             }
         }
     }
-    return $todos;
+    // Abmelde-Anfragen der Leiter zuoberst
+    $req = [];
+    foreach (open_leave_requests() as $eid => $rows) {
+        $st = $pdo->prepare('SELECT * FROM events WHERE id = ?');
+        $st->execute([$eid]);
+        if (!($ev = $st->fetch())) continue;
+        foreach ($rows as $r) {
+            $req[] = ['event' => $ev, 'kind' => 'request', 'text' => $r['name'] . ' möchte sich abmelden: ' . $r['reason'], 'href' => "plan.php#e$eid"];
+        }
+    }
+    return array_merge($req, $todos);
+}
+
+// ---------- Änderungssperre für Leiter (Simon 05.12.2026)
+// Bis X Tage vor dem Event ändern Leiter frei. Danach: zusätzlich eintragen geht immer,
+// austragen nur per «Abmeldung anfragen» mit Grund; der Hauptleiter nimmt an oder lehnt ab.
+
+/** Liegt das Event innerhalb der Sperrfrist? */
+function plan_locked(array $ev): bool
+{
+    $days = workflow_settings()['lock_days'];
+    return $days > 0 && $ev['date'] <= date('Y-m-d', strtotime("+$days days"));
+}
+
+/** Tage, an denen der Leiter in der Sperrfrist fest eingeplant ist: [date => true] */
+function locked_days(int $leaderId): array
+{
+    $days = workflow_settings()['lock_days'];
+    if ($days <= 0) return [];
+    $st = db()->prepare("SELECT DISTINCT e.date FROM leader_availability a JOIN events e ON e.id = a.event_id
+        WHERE a.leader_id = ? AND a.status = 'yes' AND e.status <> 'cancelled' AND e.date >= date('now', 'localtime') AND e.date <= ?");
+    $st->execute([$leaderId, date('Y-m-d', strtotime("+$days days"))]);
+    return array_fill_keys($st->fetchAll(PDO::FETCH_COLUMN), true);
+}
+
+/** Letzte Abmelde-Anfrage eines Leiters für ein Event (oder null) */
+function leave_request(int $eventId, int $leaderId): ?array
+{
+    $st = db()->prepare('SELECT * FROM leader_requests WHERE event_id = ? AND leader_id = ? ORDER BY id DESC LIMIT 1');
+    $st->execute([$eventId, $leaderId]);
+    return $st->fetch() ?: null;
+}
+
+/** Offene Anfragen [event_id => [rows mit name]] */
+function open_leave_requests(?int $eventId = null): array
+{
+    $sql = "SELECT r.*, l.name FROM leader_requests r JOIN leaders l ON l.id = r.leader_id WHERE r.status = 'open'" . ($eventId ? ' AND r.event_id = ?' : '') . ' ORDER BY r.id';
+    $st = db()->prepare($sql);
+    $st->execute($eventId ? [$eventId] : []);
+    $out = [];
+    foreach ($st as $r) $out[(int)$r['event_id']][] = $r;
+    return $out;
+}
+
+function create_leave_request(array $ev, array $leader, string $reason): void
+{
+    db()->prepare("INSERT INTO leader_requests (event_id, leader_id, reason, status, created_at) VALUES (?, ?, ?, 'open', datetime('now', 'localtime'))")
+        ->execute([$ev['id'], $leader['id'], $reason]);
+    push_to_heads('Abmeldung angefragt: ' . $leader['name'],
+        fmt_date($ev['date']) . ' ' . $ev['title'] . "
+Grund: " . $reason, '/admin/plan.php#e' . (int)$ev['id'], 'req-' . (int)$ev['id']);
+}
+
+/** Hauptleiter entscheidet. Angenommen: Leiter ist ausgetragen («kann nicht» mit Grund), Gruppe wieder offen. */
+function decide_leave_request(int $reqId, bool $accept, array $head): ?array
+{
+    $pdo = db();
+    $st = $pdo->prepare("SELECT r.*, e.title, e.date FROM leader_requests r JOIN events e ON e.id = r.event_id WHERE r.id = ? AND r.status = 'open'");
+    $st->execute([$reqId]);
+    $r = $st->fetch();
+    if (!$r) return null;
+    $pdo->prepare("UPDATE leader_requests SET status = ?, decided_by = ?, decided_at = datetime('now', 'localtime') WHERE id = ?")
+        ->execute([$accept ? 'accepted' : 'declined', $head['id'], $reqId]);
+    if ($accept) {
+        $pdo->prepare("INSERT INTO leader_availability (event_id, leader_id, status, note) VALUES (?, ?, 'no', ?)
+            ON CONFLICT (event_id, leader_id) DO UPDATE SET status = 'no', note = excluded.note")->execute([$r['event_id'], $r['leader_id'], mb_substr($r['reason'], 0, 200)]);
+        $pdo->prepare('UPDATE group_leaders SET leader_id = NULL WHERE event_id = ? AND leader_id = ?')->execute([$r['event_id'], $r['leader_id']]);
+        sync_plan_to_calendar((int)$r['event_id'], (int)$r['leader_id']);
+    }
+    push_to_leader((int)$r['leader_id'], $accept ? 'Abmeldung angenommen' : 'Abmeldung abgelehnt',
+        fmt_date($r['date']) . ' ' . $r['title'] . ($accept ? ': du bist ausgetragen.' : ': bitte melde dich bei ' . $head['name'] . '.'), '/admin/plan.php#e' . (int)$r['event_id'], 'req-' . (int)$r['event_id']);
+    return $r;
 }
 
 /** Geheimer Schlüssel für cron.php (wird beim ersten Mal erzeugt). */
@@ -346,7 +428,8 @@ function sync_leader_day(int $leaderId, string $date, bool $available): void
         $cur = $get->fetchColumn();
         if ($available && $cur === false && !leader_busy((int)$ev['id'], $leaderId)) {
             $pdo->prepare("INSERT INTO leader_availability (event_id, leader_id, status) VALUES (?, ?, 'yes')")->execute([$ev['id'], $leaderId]);
-        } elseif (!$available && $cur === 'yes') {
+        } elseif (!$available && $cur === 'yes' && !plan_locked($ev)) {
+            // In der Sperrfrist bleibt der Eintrag (austragen nur per Anfrage)
             // Nicht mehr verfügbar: Eintrag entfernen, aber nicht, wenn er schon eine Gruppe leitet
             $g = $pdo->prepare('SELECT 1 FROM group_leaders WHERE event_id = ? AND leader_id = ?');
             $g->execute([$ev['id'], $leaderId]);

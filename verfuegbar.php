@@ -44,6 +44,8 @@ if (is_post()) {
     $pdo->beginTransaction();
     $del = $pdo->prepare('DELETE FROM leader_dates WHERE leader_id = ? AND date = ?');
     $ins = $pdo->prepare('INSERT OR IGNORE INTO leader_dates (leader_id, date) VALUES (?, ?)');
+    $locked = locked_days((int)$leader['id']);
+    foreach ($locked as $d => $_) $yes[$d] = 0; // fest eingeplante Tage bleiben (austragen nur per Anfrage)
     $had = $pdo->prepare('SELECT 1 FROM leader_dates WHERE leader_id = ? AND date = ?');
     $changed = [];
     foreach ($shown as $d) {
@@ -70,6 +72,7 @@ $eventsBy = [];
 foreach ($st as $ev) $eventsBy[$ev['date']][] = $ev;
 
 $start = max(strtotime($from), strtotime(date('Y-m-01')));
+$locked = locked_days((int)$leader['id']);
 layout_head('Verfügbarkeit', $viaLogin ? admin_nav() : [], has_role($leader, 'hauptleiter') ? 'plan.php' : 'verfuegbar.php');
 ?>
 <div><p class="eyebrow"><?= e($config['site_name']) ?> · <?= e($leader['name']) ?></p><h1><?= $viaLogin && leads($leader) ? 'Plan' : 'Wann kann ich leiten?' ?></h1></div>
@@ -92,9 +95,10 @@ layout_head('Verfügbarkeit', $viaLogin ? admin_nav() : [], has_role($leader, 'h
           $past = $date < date('Y-m-d');
           $evs = $eventsBy[$date] ?? [];
           $title = implode(', ', array_map(fn($x) => $x['title'] . ($x['time_text'] !== '' ? ' ' . $x['time_text'] : ''), $evs)); ?>
-        <label class="calday<?= $evs ? ' hasev' : '' ?><?= $past ? ' past' : '' ?>" title="<?= e($title) ?>">
+        <?php $lk = isset($locked[$date]); ?>
+        <label class="calday<?= $evs ? ' hasev' : '' ?><?= $past ? ' past' : '' ?><?= $lk ? ' locked' : '' ?>" title="<?= e($title . ($lk ? ' · fest eingeplant' : '')) ?>">
           <?php if (!$past): ?><input type="hidden" name="shown[]" value="<?= $date ?>"><?php endif ?>
-          <input type="checkbox" name="days[]" value="<?= $date ?>" <?= isset($mine[$date]) ? 'checked' : '' ?> <?= $past ? 'disabled' : '' ?> aria-label="<?= e(fmt_date($date) . ($title !== '' ? ': ' . $title : '')) ?>">
+          <input type="checkbox" name="days[]" value="<?= $date ?>" <?= isset($mine[$date]) || $lk ? 'checked' : '' ?> <?= $past || $lk ? 'disabled' : '' ?> aria-label="<?= e(fmt_date($date) . ($title !== '' ? ': ' . $title : '')) ?>">
           <span class="num"><?= $d ?></span><span class="x" aria-hidden="true">✕</span>
         </label>
       <?php endfor ?>
@@ -103,6 +107,7 @@ layout_head('Verfügbarkeit', $viaLogin ? admin_nav() : [], has_role($leader, 'h
     if ($monthEvents): ?><p class="note"><?= implode(' · ', array_map(fn($d, $l) => (int)substr($d, 8) . '. ' . e($l[0]['title']) . (count($l) > 1 ? ' +' . (count($l) - 1) : ''), array_keys($monthEvents), $monthEvents)) ?></p><?php endif ?>
   </div>
 <?php endfor ?>
+  <?php if ($locked): ?><p class="note">🔒 = fest eingeplant (weniger als <?= workflow_settings()['lock_days'] ?> Tage vorher). Austragen nur unter <?= $viaLogin ? '<a href="plan.php">Termine</a>' : 'Termine' ?> mit «Abmeldung anfragen».</p><?php endif ?>
   <button class="btn sticky">Speichern</button>
 </form>
 <?php if (!$viaLogin): ?><p class="note">Tipp: Diesen Link speichern oder zum Home-Bildschirm hinzufügen. Er ist nur für dich, bitte nicht weitergeben.</p><?php endif ?>
