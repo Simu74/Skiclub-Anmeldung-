@@ -383,3 +383,11 @@ details.moreevents > .stack { gap: 14px; }
 details.moretodo > summary { list-style: none; cursor: pointer; padding: 4px 0; }
 details.moretodo > summary::-webkit-details-marker { display: none; }
 details.moretodo[open] > summary { display: none; }
+/* Logos pro Rolle */
+.logogrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.logobox { border: 2px solid var(--line); border-radius: 14px; padding: 10px; }
+.logobox > summary { list-style: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.logobox > summary::-webkit-details-marker { display: none; }
+.logobox > form { margin-top: 10px; }
+.logobox .appicon, .appicon { border-radius: 22%; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+.card > .logobox > summary { flex-direction: row; justify-content: flex-start; text-align: left; gap: 10px; }

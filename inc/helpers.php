@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Release-Version, wird für alle Rollen unten auf jeder Seite angezeigt (Support). */
-const APP_VERSION = '2.0.0-rc.18';
+const APP_VERSION = '2.0.0-rc.19';
 
 const EVENT_TYPES = ['off' => 'Off Snow', 'on' => 'On Snow', 'race' => 'Rennen'];
 const EVENT_STATUS = ['draft' => 'Entwurf', 'open' => 'Freigegeben', 'cancelled' => 'Abgesagt'];
@@ -657,10 +657,11 @@ function layout_head(string $title, array $nav = [], string $active = '', ?array
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title><?= e($title) ?> · <?= e($config['site_name']) ?></title>
-<link rel="manifest" href="<?= $prefix ?>manifest.php?app=<?= $prefix ? 'leiter' : 'eltern' . (($tok = (string)($_GET['f'] ?? $_COOKIE['familie'] ?? '')) && preg_match('/^[a-f0-9]{32}$/', $tok) ? '&amp;f=' . $tok : '') ?>">
-<link rel="icon" type="image/png" sizes="192x192" href="<?= $prefix ?>icon.php?s=192&amp;v=<?= e(icon_version()) ?>">
-<link rel="apple-touch-icon" href="<?= $prefix ?>icon.php?s=180&amp;v=<?= e(icon_version()) ?>">
-<meta name="apple-mobile-web-app-title" content="<?= e(app_short_name()) ?>">
+<?php $role = app_role(); $iv = e(icon_version($role)); ?>
+<link rel="manifest" href="<?= $prefix ?>manifest.php?app=<?= $role ?><?= $role === 'eltern' && ($tok = (string)($_GET['f'] ?? $_COOKIE['familie'] ?? '')) && preg_match('/^[a-f0-9]{32}$/', $tok) ? '&amp;f=' . $tok : '' ?>">
+<link rel="icon" type="image/png" sizes="192x192" href="<?= $prefix ?>icon.php?s=192&amp;r=<?= $role ?>&amp;v=<?= $iv ?>">
+<link rel="apple-touch-icon" href="<?= $prefix ?>icon.php?s=180&amp;r=<?= $role ?>&amp;v=<?= $iv ?>">
+<meta name="apple-mobile-web-app-title" content="<?= e(app_short_name($role)) ?>">
 <meta name="theme-color" content="#1A5E92">
 <link rel="stylesheet" href="<?= $prefix ?>assets/style.css?v=<?= asset_version('style.css') ?>">
 <style><?= skill_css() ?></style>
@@ -702,18 +703,44 @@ function asset_version(string $file): string
     return (string)(@filemtime(APP_ROOT . '/assets/' . $file) ?: 1);
 }
 
-/** Kurzer Name unter dem Symbol auf dem Home-Bildschirm. */
-function app_short_name(): string
+/** App-Rollen mit Namen unter dem Symbol auf dem Home-Bildschirm */
+const APP_ROLES = [
+    'eltern'      => ['label' => 'Eltern', 'short' => 'JO SCGK'],
+    'leiter'      => ['label' => 'Leiter', 'short' => 'JO Leiter'],
+    'hauptleiter' => ['label' => 'Hauptleiter', 'short' => 'JO HL'],
+    'admin'       => ['label' => 'Admin', 'short' => 'JO Admin'],
+];
+
+/** Rolle der aktuellen Seite: Eltern-Seiten «eltern», sonst die Rolle des angemeldeten Leiters */
+function app_role(): string
 {
-    return 'JO SCGK';
+    if (!str_ends_with(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/admin')) return 'eltern';
+    $me = current_leader();
+    return $me && isset(APP_ROLES[$me['role']]) ? $me['role'] : 'leiter';
+}
+
+/** Eigenes, vom Admin hochgeladenes Logo einer Rolle */
+function role_logo_file(string $role): string
+{
+    global $config;
+    return $config['data_dir'] . '/logo-' . $role . '.png';
+}
+
+/** Kurzer Name unter dem Symbol auf dem Home-Bildschirm. */
+function app_short_name(?string $role = null): string
+{
+    return APP_ROLES[$role ?? 'eltern']['short'] ?? 'JO SCGK';
 }
 
 /** Ändert sich, wenn der Admin ein neues Logo hochlädt (damit Handys das neue Symbol holen). */
-function icon_version(): string
+function icon_version(string $role = ''): string
 {
     global $config;
-    $f = $config['data_dir'] . '/logo.png';
-    return is_file($f) ? (string)filemtime($f) : 'standard';
+    $v = [];
+    foreach ([$config['data_dir'] . '/logo.png', $role !== '' ? role_logo_file($role) : ''] as $f) {
+        if ($f !== '' && is_file($f)) $v[] = filemtime($f);
+    }
+    return ($v ? implode('-', $v) : 'standard') . ($role !== '' ? '-' . $role . setting('role_badges', '1') : '');
 }
 
 function layout_foot(): void
