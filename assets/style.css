@@ -391,3 +391,11 @@ details.moretodo[open] > summary { display: none; }
 .logobox > form { margin-top: 10px; }
 .logobox .appicon, .appicon { border-radius: 22%; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
 .card > .logobox > summary { flex-direction: row; justify-content: flex-start; text-align: left; gap: 10px; }
+/* Einzeilige Formulare (z.B. neue Kategorie): «+»-Knopf nicht über die ganze Breite */
+.card > form.row.nowrap > .btn.small:only-of-type { display: inline-flex; width: auto; }
+.row.nowrap > input.grow { min-width: 5.5rem; }
+.racerow { gap: 6px; }
+.racerow input.num { width: 3.4rem; padding-left: 8px; padding-right: 6px; }
+.racerow input.grow { min-width: 4rem; }
+.racerow > .note { font-size: 12px; line-height: 1.2; }
+.racerow > .btn.ghost.small { padding: 7px 10px; }

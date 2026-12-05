@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Release-Version, wird für alle Rollen unten auf jeder Seite angezeigt (Support). */
-const APP_VERSION = '2.0.0-rc.19';
+const APP_VERSION = '2.0.0-rc.20';
 
 const EVENT_TYPES = ['off' => 'Off Snow', 'on' => 'On Snow', 'race' => 'Rennen'];
 const EVENT_STATUS = ['draft' => 'Entwurf', 'open' => 'Freigegeben', 'cancelled' => 'Abgesagt'];
@@ -719,6 +719,20 @@ function app_role(): string
     return $me && isset(APP_ROLES[$me['role']]) ? $me['role'] : 'leiter';
 }
 
+/** Welche Anleitung unten auf der Seite verlinkt wird ('' = keine, z.B. auf der Login-Seite) */
+function guide_role(): string
+{
+    if (str_ends_with(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/admin')) {
+        $me = current_leader();
+        return $me && isset(APP_ROLES[$me['role']]) ? $me['role'] : '';
+    }
+    // Persönlicher Kalender-Link der Leiter (ohne Login)
+    return basename($_SERVER['SCRIPT_NAME'] ?? '') === 'verfuegbar.php' ? 'leiter' : 'eltern';
+}
+
+/** PDF-Datei der Anleitung einer Rolle */
+const GUIDE_FILES = ['eltern' => 'Anleitung-Eltern.pdf', 'leiter' => 'Anleitung-Leiter.pdf', 'hauptleiter' => 'Anleitung-Hauptleiter.pdf', 'admin' => 'Anleitung-Admin.pdf'];
+
 /** Eigenes, vom Admin hochgeladenes Logo einer Rolle */
 function role_logo_file(string $role): string
 {
@@ -746,7 +760,10 @@ function icon_version(string $role = ''): string
 function layout_foot(): void
 {
     $prefix = str_ends_with(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/admin') ? '../' : '';
-    echo '<footer class="version note">Version ' . e(APP_VERSION) . '</footer>';
+    $guide = guide_role();
+    echo '<footer class="version note">Version ' . e(APP_VERSION)
+        . ($guide !== '' ? '<br><a class="guidelink" href="' . $prefix . 'anleitung.php?r=' . $guide . '" target="_blank" rel="noopener" data-file>📖 Anleitung für ' . e(APP_ROLES[$guide]['label']) . ' (PDF)</a>' : '')
+        . '</footer>';
     echo '</main><script src="' . $prefix . 'assets/app.js?v=' . asset_version('app.js') . '"></script></body></html>';
 }
 
