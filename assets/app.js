@@ -207,39 +207,11 @@
       });
     }).catch(function () { show('unsupported'); });
   };
-  // Diagnose-Anzeige (Version, Modus, Erlaubnis, Zahl)
-  document.querySelectorAll('[data-push-diag]').forEach(function (pre) {
-    var lines = [
-      'Version: ' + ((document.querySelector('footer.version') || {}).textContent || '?').replace('Version', '').trim(),
-      'Gerät: ' + (iOS ? 'iPhone/iPad' : (/Android/.test(ua) ? 'Android' : 'anderes')) + ', als App geöffnet: ' + (standalone ? 'ja' : 'NEIN'),
-      'Mitteilungen erlaubt: ' + (window.Notification ? Notification.permission : 'nicht verfügbar'),
-      'Zahl auf Logo möglich: ' + ('setAppBadge' in navigator ? 'ja' : 'NEIN'),
-      'Offene Anmeldungen (Zahl): ' + (cnt ? cnt.getAttribute('data-open-count') : '–')
-    ];
-    pre.textContent = lines.join('\n');
-    regP.then(function (reg) {
-      if (!reg) { pre.textContent += '\nService Worker: fehlt'; return; }
-      pre.textContent += '\nService Worker: ' + (reg.active ? 'aktiv' : 'startet');
-      return reg.pushManager && reg.pushManager.getSubscription().then(function (s) {
-        pre.textContent += '\nAbo: ' + (s ? 'ja (' + new URL(s.endpoint).host + ')' : 'nein');
-      });
-    }).catch(function (e) { pre.textContent += '\nFehler: ' + e; });
-  });
-  document.querySelectorAll('[data-badge-test]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var card = b.closest('[data-push]');
-      if (!('setAppBadge' in navigator)) { msg(card, 'Dieses Gerät/dieser Browser kann keine Zahl aufs Logo setzen.'); return; }
-      navigator.setAppBadge(3).then(function () { msg(card, 'Zahl 3 gesetzt. Jetzt die App schliessen und aufs Logo schauen.'); })
-        .catch(function (e) { msg(card, 'Fehler beim Setzen: ' + (e && e.name ? e.name + ' ' + e.message : e)); });
-    });
-  });
-
   if (supported) fetch(base + 'push.php').then(function (r) { return r.json(); }).then(function (d) { key = d.key || null; }).catch(function () {});
   refresh();
 
   cards.forEach(function (card) {
-    var on = card.querySelector('[data-push-on]'), off = card.querySelector('[data-push-off]'),
-      test = card.querySelector('[data-push-test]'), dis = card.querySelector('[data-push-dismiss]');
+    var on = card.querySelector('[data-push-on]'), off = card.querySelector('[data-push-off]'), dis = card.querySelector('[data-push-dismiss]');
     if (dis) dis.addEventListener('click', function () { try { localStorage.setItem('pushPromptDismissed', '1'); } catch (e) {} card.hidden = true; });
     if (on) on.addEventListener('click', function () {
       msg(card, '');
@@ -260,18 +232,6 @@
         if (!sub) return;
         return api(card, 'unsubscribe', sub).then(function () { return sub.unsubscribe(); });
       }).then(function () { refresh(); msg(card, 'Mitteilungen ausgeschaltet.'); });
-    });
-    if (test) test.addEventListener('click', function () {
-      test.disabled = true;
-      regP.then(function (reg) { return reg.pushManager.getSubscription(); })
-        .then(function (sub) { return api(card, 'test', sub); })
-        .then(function (r) {
-          if (!r.ok) return msg(card, r.error || 'Fehler');
-          msg(card, 'Gesendet. Die Mitteilung sollte gleich erscheinen.' + (typeof r.open === 'number' && card.dataset.f
-            ? (r.open ? ' Das Logo zeigt ' + r.open + ' (offene Anmeldungen), sobald die App geschlossen ist.' : ' Im Moment ist alles beantwortet, darum zeigt das Logo keine Zahl.') : ''));
-        })
-        .catch(function () { msg(card, 'Senden hat nicht geklappt.'); })
-        .finally(function () { test.disabled = false; });
     });
   });
 })();

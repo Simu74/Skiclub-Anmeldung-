@@ -259,7 +259,30 @@ details.fold .famname .note { white-space: normal; }
 .todo .todoitem.request { background: var(--warn-soft); border-left: 4px solid var(--red, #c0392b); }
 .calday.locked { opacity: .85; }
 .calday.locked .num::after { content: ' 🔒'; font-size: 10px; }
-pre.diag { white-space: pre-wrap; font-size: 13px; background: var(--bg, #EEF3F7); padding: 8px 10px; border-radius: 10px; margin: 0; }
 .parenttodo h2 { margin: 0; font-size: 20px; }
 .todo .todoitem.urgent { background: #FDE3E1; border-left: 4px solid var(--red); }
 @media (prefers-color-scheme: dark) { .todo .todoitem.urgent { background: #3A1A17; } }
+
+/* Einheitliches Erscheinungsbild (Housekeeping 2.0) */
+.card h2, .card h3 { font-size: 20px; }
+.card .row.between > h2, .card .row.between > h3 { flex: 1 1 auto; }
+.plan h3 { font-size: 18px; }
+.btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.btnrow .btn.small { margin: 0; }
+.pushcard p:not(.note) { font-size: 15px; }
+.pushcard ol { font-size: 14px; }
+
+/* Meine Termine */
+.termine { display: flex; flex-direction: column; gap: 0; }
+.termine.card { padding-top: 4px; padding-bottom: 4px; }
+.termin { display: flex; align-items: center; gap: 12px; padding: 10px 0; color: var(--ink); text-decoration: none; border-top: 1px solid var(--line); }
+.termine .termin:first-child { border-top: 0; }
+.termin.past { opacity: .55; }
+.tdate { flex: none; width: 52px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); display: flex; flex-direction: column; align-items: center; padding: 5px 0; line-height: 1.05; }
+.twd, .tmon { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.tday { font-family: var(--display); font-size: 22px; font-weight: 700; }
+.tbody { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tbody b { font-size: 16px; }
+.termin .pill { flex: none; }
+.termstats { margin: 4px 0; }
+@media print { .termin { break-inside: avoid; } .tdate { border: 1px solid #999; } }

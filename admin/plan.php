@@ -122,17 +122,17 @@ if (isset($_GET['export']) || isset($_GET['druck'])) {
     if (!$leads || !in_array($view, ['mein', 'termine', 'alle'], true)) $view = $leads ? 'mein' : 'alle';
     $all = $view === 'alle';
     $onlyMine = $view === 'mein';
-    $title = $all ? 'Leiterplan' : ($onlyMine ? 'Meine Einsätze: ' : 'Alle Termine: ') . $me['name'];
-    layout_head('Leiterplan drucken', admin_nav(), $leads ? 'settings.php' : 'plan.php');
+    $title = $all ? 'Leiterplan' : ($onlyMine ? 'Meine Termine' : 'Alle Termine: ' . $me['name']);
+    layout_head($onlyMine ? 'Meine Termine' : 'Leiterplan drucken', admin_nav(), $leads ? 'settings.php' : 'plan.php');
     ?>
-    <div><p class="eyebrow"><?= e($config['site_name']) ?> · Saison <?= e($label) ?></p>
+    <div><p class="eyebrow"><?= e($onlyMine ? $me['name'] : $config['site_name']) ?> · Saison <?= e($label) ?></p>
       <h1><?= e($title) ?></h1>
       <p class="note">Stand <?= date('d.m.Y') ?>.<?= $all ? ' x = leitet, – = kann nicht.' : ($onlyMine ? '' : ' Grün = du leitest.') ?> Änderungen bitte in der App eintragen.</p></div>
     <?php if ($leads): ?>
     <div class="noprint seg">
-      <a class="segbtn" href="?druck=mein" <?= $onlyMine ? 'aria-current="page"' : '' ?>>Meine Einsätze</a>
+      <a class="segbtn" href="?druck=mein" <?= $onlyMine ? 'aria-current="page"' : '' ?>>Meine Termine</a>
       <a class="segbtn" href="?druck=termine" <?= $view === 'termine' ? 'aria-current="page"' : '' ?>>Alle Termine</a>
-      <a class="segbtn" href="?druck=alle" <?= $all ? 'aria-current="page"' : '' ?>>Gesamtplan alle Leiter</a>
+      <a class="segbtn" href="?druck=alle" <?= $all ? 'aria-current="page"' : '' ?>>Gesamtplan</a>
     </div>
     <?php endif ?>
     <?php if ($all): ?>
@@ -146,17 +146,20 @@ if (isset($_GET['export']) || isset($_GET['druck'])) {
         <td class="c"><?= $yes ?><?= $need !== null ? '/' . $need : '' ?></td></tr>
     <?php endforeach ?>
     </tbody></table></div>
-    <?php elseif ($onlyMine): ?>
-    <div class="tscroll"><table class="plan-table"><thead><tr><th>Datum</th><th>Zeit</th><th>Event</th><th>Ort</th></tr></thead><tbody>
-    <?php $mo = ''; $count = 0; foreach ($sEvents as $ev): if (($sPlan[$ev['id']][$me['id']]['status'] ?? '') !== 'yes') continue; $count++;
+    <?php elseif ($onlyMine):
+        $mineT = leader_termine((int)$me['id'], ($season - 1) . '-07-01', $season . '-06-30');
+        $upcoming = array_filter($mineT, fn($x) => $x['date'] >= date('Y-m-d')); ?>
+    <div class="row stats termstats">
+      <div><div class="count"><?= count($mineT) ?></div><div class="note">Termine in der Saison</div></div>
+      <div><div class="count"><?= count($upcoming) ?></div><div class="note">noch kommend</div></div>
+      <?php if ($upcoming): $n0 = reset($upcoming); ?><div><div class="count small"><?= fmt_date($n0['date']) ?></div><div class="note">nächster Termin</div></div><?php endif ?>
+    </div>
+    <?php $mo = ''; foreach ($mineT as $ev):
         $m = MONTHS[(int)date('n', strtotime($ev['date']))] . ' ' . date('Y', strtotime($ev['date']));
-        if ($m !== $mo): $mo = $m; ?><tr class="month"><td colspan="4"><?= e($m) ?></td></tr><?php endif;
-        $grp = $sGroups[$ev['id']][$me['id']] ?? []; ?>
-      <tr><td><?= fmt_date($ev['date']) ?></td><td><?= e($ev['time_text']) ?></td><td><?= e($ev['title']) ?><?= $grp ? ' <b>· Gruppe ' . e(implode(', ', $grp)) . '</b>' : '' ?></td><td><?= e($ev['place']) ?></td></tr>
-    <?php endforeach ?>
-    <?php if (!$count): ?><tr><td colspan="4">Du bist noch für keine Termine eingetragen.</td></tr><?php endif ?>
-    </tbody></table></div>
-    <p><b><?= $count ?></b> Einsätze in der Saison <?= e($label) ?>.</p>
+        if ($m !== $mo): if ($mo !== '') echo '</div>'; $mo = $m; ?><h2 class="month"><?= e($m) ?></h2><div class="termine card"><?php endif;
+        render_termin($ev, false);
+    endforeach; if ($mo !== '') echo '</div>'; ?>
+    <?php if (!$mineT): ?><div class="card"><p>Du bist noch für keine Termine eingetragen. Trag deine Tage unter <a href="verfuegbar.php">Plan › Mein Kalender</a> ein.</p></div><?php endif ?>
     <?php else: ?>
     <div class="tscroll"><table class="plan-table"><thead><tr><th>Datum</th><th>Zeit</th><th>Event</th><th>Ort</th><th class="c">Ich</th><th>Bemerkung</th></tr></thead><tbody>
     <?php $mo = ''; $count = 0; foreach ($sEvents as $ev): $mine = $sPlan[$ev['id']][$me['id']] ?? null; $stt = $mine['status'] ?? '';

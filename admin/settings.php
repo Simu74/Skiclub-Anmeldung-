@@ -74,17 +74,12 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
 
 <?php if (leads($me)) push_card(['csrf' => csrf_token()]); // Push nur für Leiter und Eltern ?>
 <?php if (leads($me)): ?>
+<?php $next = leader_termine((int)$me['id'], date('Y-m-d'), '9999-12-31', 3); ?>
 <div class="card stack">
-  <h3>Mein Plan drucken</h3>
-  <p class="note">Für die ganze Saison, zum Ausdrucken oder als PDF.</p>
-  <a class="btn" href="plan.php?druck=mein">Meine Einsätze</a>
-  <a class="btn ghost" href="plan.php?druck=termine">Alle Termine (Übersicht)</a>
-</div>
-<div class="card stack">
-  <h3>Meine Verfügbarkeit</h3>
-  <p class="note">Deinen Kalender findest du unter <a href="verfuegbar.php">Plan</a>. Mit diesem persönlichen Link geht er auch ohne Login (freiwillig).</p>
-  <div class="row"><input type="text" id="callink" value="<?= e(leader_cal_link($me)) ?>" readonly class="linkfield" aria-label="Persönlicher Kalender-Link">
-    <button type="button" class="btn ghost small" data-copy="callink">Link kopieren</button></div>
+  <div class="row between"><h3>Meine Termine</h3><a class="linkbtn" href="plan.php?druck=mein">Alle ›</a></div>
+  <?php if ($next): ?><div class="termine"><?php foreach ($next as $ev) render_termin($ev); ?></div>
+  <?php else: ?><p class="note">Du bist noch für keine kommenden Termine eingetragen. Trag deine Tage unter <a href="verfuegbar.php">Plan</a> ein.</p><?php endif ?>
+  <a class="btn ghost small" href="plan.php?druck=mein">Ganze Saison ansehen oder drucken</a>
 </div>
 <?php endif ?>
 
@@ -95,15 +90,15 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
 <div class="card stack">
   <div class="row between"><h3>Familien &amp; Kinder</h3><span class="pill"><?= $nFamilies ?> Familien · <?= $nKids ?> Kinder</span></div>
   <p class="note">Kinder einstufen, verletzt melden, Links senden, Rückmeldungen der Leiter übernehmen.</p>
-  <div class="row"><a class="btn small" href="families.php">Familien öffnen</a><a class="btn ghost small" href="families.php?export=1">Export Excel</a></div>
+  <div class="btnrow"><a class="btn small" href="families.php">Familien öffnen</a><a class="btn ghost small" href="families.php?export=1">Export Excel</a></div>
 </div>
 <div class="card stack">
   <div class="row between"><h3>Vorlagen &amp; Kategorien</h3><span class="pill"><?= $nTpl ?> Vorlagen</span></div>
-  <div class="row"><a class="btn small" href="templates.php">Vorlagen öffnen</a></div>
+  <div class="btnrow"><a class="btn small" href="templates.php">Vorlagen öffnen</a></div>
 </div>
 <div class="card stack">
   <h3>Leiterplanung</h3>
-  <div class="row"><a class="btn small" href="leaders.php">Team</a><a class="btn ghost small" href="plan.php?export=1">Export Excel</a><a class="btn ghost small" href="import.php?art=plan">Import Excel</a><a class="btn ghost small" href="plan.php?druck=alle">Gesamtplan drucken</a></div>
+  <div class="btnrow"><a class="btn small" href="leaders.php">Team</a><a class="btn ghost small" href="plan.php?export=1">Export Excel</a><a class="btn ghost small" href="import.php?art=plan">Import Excel</a><a class="btn ghost small" href="plan.php?druck=alle">Gesamtplan drucken</a></div>
 </div>
 <?php endif ?>
 
