@@ -310,6 +310,7 @@ layout_head('Import', admin_nav(), settings_home()[0]);
       <li>In Excel pro Termin und Leiter eintragen: <b>x</b> = leitet, <b>nein</b> = kann nicht, <b>leer</b> = offen. In der Spalte «Bedarf» die Anzahl Leiter (leer = automatisch).</li>
       <li>Datei speichern und hier hochladen. Die Spalte «ID» nicht ändern.</li>
     </ol>
+    <p class="note">Lieber die ganze Saison im Kalender mit Kürzeln planen (Samstage/Mittwoche)? → <a href="kalender.php">Leiterplanung als Kalender</a></p>
   <?php else: ?>
     <p>So geht's:</p>
     <ol>

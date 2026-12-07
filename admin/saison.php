@@ -40,11 +40,12 @@ layout_head('Saisonplanung', admin_nav(), 'saison.php');
 
 <section class="card stack">
   <div class="row between"><h2>Leiterplanung</h2><span class="pill"><?= $nLeaders ?> Leiter</span></div>
-  <p class="note">Leiter erfassen, Rollen und Passwörter. Die Verfügbarkeit tragen die Leiter selbst unter «Plan › Mein Kalender» ein. Leiterplan als Excel und Gesamtplan.</p>
+  <p class="note">Leiter erfassen, Rollen und Passwörter. Die Verfügbarkeit tragen die Leiter selbst unter «Plan › Mein Kalender» ein. Leiterplan als Excel-Kalender mit Kürzeln (wie der Papier-Kalender) oder pro Event, Gesamtplan.</p>
   <div class="btnrow">
     <a class="btn small" href="leaders.php">Leiter &amp; Team</a>
-    <a class="btn ghost small" href="plan.php?export=1">Export Excel</a>
-    <a class="btn ghost small" href="import.php?art=plan">Import Excel</a>
+    <a class="btn ghost small" href="kalender.php">Kalender Excel (Import/Export)</a>
+    <a class="btn ghost small" href="plan.php?export=1">Export Excel pro Event</a>
+    <a class="btn ghost small" href="import.php?art=plan">Import Excel pro Event</a>
     <a class="btn ghost small" href="plan.php?druck=alle">Gesamtplan drucken</a>
   </div>
 </section>

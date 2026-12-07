@@ -212,3 +212,86 @@ function col_index(array $header, array $names): ?int
     }
     return null;
 }
+
+/**
+ * Excel-Datei mit mehreren Blättern, Farben und verbundenen Zellen schreiben (z. B. Saisonkalender).
+ * $sheets: Liste von ['name' => …, 'rows' => [[…]], 'widths' => [Spalte => Breite],
+ *   'styles' => [Zeile => [Spalte => Stil]], 'merges' => ['A1:D1', …], 'freeze' => Anzahl fixierte Zeilen].
+ * Stile: 0 normal, 1 Überschrift (fett, blau), 2 Sa/Mi (grau), 3 Event (orange), 4 Monat (fett, gross), 5 Sa/Mi Event (orange, fett)
+ */
+function xlsx_write_book(string $path, array $sheets): void
+{
+    $x = fn($s) => htmlspecialchars((string)$s, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+    $z = new ZipArchive();
+    $z->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+    $types = '';
+    $wbSheets = '';
+    $wbRels = '';
+    foreach (array_values($sheets) as $n => $sh) {
+        $i = $n + 1;
+        $freeze = (int)($sh['freeze'] ?? 0);
+        $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"' . ($n === 0 ? ' tabSelected="1"' : '') . '>'
+            . ($freeze ? '<pane ySplit="' . $freeze . '" topLeftCell="A' . ($freeze + 1) . '" activePane="bottomLeft" state="frozen"/>' : '')
+            . '</sheetView></sheetViews>';
+        if (!empty($sh['widths'])) {
+            $xml .= '<cols>';
+            foreach ($sh['widths'] as $c => $w) $xml .= '<col min="' . ($c + 1) . '" max="' . ($c + 1) . '" width="' . (float)$w . '" customWidth="1"/>';
+            $xml .= '</cols>';
+        }
+        $xml .= '<sheetData>';
+        foreach (array_values($sh['rows']) as $r => $row) {
+            $xml .= '<row r="' . ($r + 1) . '">';
+            $st = $sh['styles'][$r] ?? [];
+            $cols = array_keys($row + $st);
+            sort($cols);
+            foreach ($cols as $c) {
+                $v = $row[$c] ?? null;
+                $ref = xlsx_col($c) . ($r + 1);
+                $s = isset($st[$c]) && $st[$c] ? ' s="' . (int)$st[$c] . '"' : '';
+                if (is_int($v) || is_float($v)) {
+                    $xml .= '<c r="' . $ref . '"' . $s . '><v>' . $v . '</v></c>';
+                } elseif ($v !== null && $v !== '') {
+                    $xml .= '<c r="' . $ref . '" t="inlineStr"' . $s . '><is><t xml:space="preserve">' . $x($v) . '</t></is></c>';
+                } elseif ($s !== '') {
+                    $xml .= '<c r="' . $ref . '"' . $s . '/>';
+                }
+            }
+            $xml .= '</row>';
+        }
+        $xml .= '</sheetData>';
+        if (!empty($sh['merges'])) {
+            $xml .= '<mergeCells count="' . count($sh['merges']) . '">';
+            foreach ($sh['merges'] as $m) $xml .= '<mergeCell ref="' . $x($m) . '"/>';
+            $xml .= '</mergeCells>';
+        }
+        $xml .= '<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+        $z->addFromString("xl/worksheets/sheet$i.xml", $xml);
+        $types .= '<Override PartName="/xl/worksheets/sheet' . $i . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+        $name = mb_substr(trim(str_replace(['\\', '/', '[', ']', ':', '*', '?'], '-', (string)$sh['name'])), 0, 31);
+        $wbSheets .= '<sheet name="' . $x($name) . '" sheetId="' . $i . '" r:id="rId' . $i . '"/>';
+        $wbRels .= '<Relationship Id="rId' . $i . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $i . '.xml"/>';
+    }
+    $nS = count($sheets) + 1;
+    $z->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' . $types . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
+    $z->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+    $z->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' . $wbSheets . '</sheets></workbook>');
+    $z->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' . $wbRels . '<Relationship Id="rId' . $nS . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+    $border = '<border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border>';
+    $z->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        . '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="13"/><name val="Calibri"/></font></fonts>'
+        . '<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+        . '<fill><patternFill patternType="solid"><fgColor rgb="FFDCE8F3"/></patternFill></fill>'
+        . '<fill><patternFill patternType="solid"><fgColor rgb="FFE4E4E4"/></patternFill></fill>'
+        . '<fill><patternFill patternType="solid"><fgColor rgb="FFFAD7B5"/></patternFill></fill></fills>'
+        . '<borders count="2"><border/>' . $border . '</borders>'
+        . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+        . '<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>'
+        . '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>'
+        . '<xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1"/>'
+        . '<xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1"/>'
+        . '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+        . '<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/></cellXfs>'
+        . '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+    $z->close();
+}
