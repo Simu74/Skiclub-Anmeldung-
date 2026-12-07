@@ -399,3 +399,10 @@ details.moretodo[open] > summary { display: none; }
 .racerow input.grow { min-width: 4rem; }
 .racerow > .note { font-size: 12px; line-height: 1.2; }
 .racerow > .btn.ghost.small { padding: 7px 10px; }
+/* Kalender-Import der Leiterplanung */
+label.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; }
+label.check input { width: 22px; height: 22px; flex: none; margin-top: 2px; accent-color: var(--ok); }
+fieldset { border: 0; padding: 0; margin: 0; }
+legend { font-weight: 700; margin-bottom: 4px; }
+.kalprev { padding-left: 18px; }
+.kalprev li { margin: 4px 0; }

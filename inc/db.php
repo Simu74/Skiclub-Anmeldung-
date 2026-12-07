@@ -423,6 +423,10 @@ function migrate_v2(PDO $pdo): void
     if (!has_column($pdo, 'events', 'presence_push_at')) {
         $pdo->exec('ALTER TABLE events ADD COLUMN presence_push_at TEXT');
     }
+    // Kürzel pro Leiter (Initialen) für den Kalender-Import der Leiterplanung
+    if (!has_column($pdo, 'leaders', 'kuerzel')) {
+        $pdo->exec("ALTER TABLE leaders ADD COLUMN kuerzel TEXT NOT NULL DEFAULT ''");
+    }
     // Abmelde-Anfragen der Leiter in der Sperrfrist
     if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'leader_requests'")->fetchColumn()) {
         $pdo->exec('CREATE TABLE leader_requests (

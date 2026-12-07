@@ -109,7 +109,7 @@ layout_head('Einstellungen', admin_nav(), 'settings.php');
 </div>
 <div class="card stack">
   <h3>Leiterplanung</h3>
-  <div class="btnrow"><a class="btn small" href="leaders.php">Team</a><a class="btn ghost small" href="plan.php?export=1">Export Excel</a><a class="btn ghost small" href="import.php?art=plan">Import Excel</a><a class="btn ghost small" href="plan.php?druck=alle">Gesamtplan drucken</a></div>
+  <div class="btnrow"><a class="btn small" href="leaders.php">Team</a><a class="btn ghost small" href="kalender.php">Kalender Excel (Import/Export)</a><a class="btn ghost small" href="plan.php?export=1">Export Excel pro Event</a><a class="btn ghost small" href="import.php?art=plan">Import Excel pro Event</a><a class="btn ghost small" href="plan.php?druck=alle">Gesamtplan drucken</a></div>
 </div>
 <?php endif ?>
 
