@@ -78,7 +78,7 @@ Damit Erinnerungen und Präsenzlisten pünktlich verschickt werden: als Admin un
 Wird ein Event zum ersten Mal freigegeben, bekommen Eltern (und Leiter) mit eingeschalteten Mitteilungen eine Meldung auf dem Handy; das Logo auf dem Home-Bildschirm zeigt die Zahl der noch nicht beantworteten Events. Eltern schalten es auf der Startseite oder unter «Eltern» mit «Mitteilungen erlauben» ein, Leiter unter «Einstellungen». Auf dem iPhone geht das nur in der App auf dem Home-Bildschirm (ab iOS 16.4). Kostenlos, ohne Zusatzdienst: der Schlüssel wird beim ersten Gebrauch in `data/vapid.json` erzeugt (nie löschen, sonst müssen alle neu einschalten). Braucht PHP mit openssl und curl und HTTPS.
 
 ### Anleitungen (ab 2.0.0-rc.20)
-Unten auf jeder Seite steht unter der Versionsnummer der Link «📖 Anleitung für …» zur passenden Anleitung der Rolle (Eltern, Leiter, Hauptleiter, Admin). Die PDFs liegen in `assets/anleitung/` und zeigen nur erfundene Testdaten. Auf der Login-Seite erscheint kein Link, im persönlichen Kalender-Link der Leiter die Leiter-Anleitung.
+Unten auf jeder Seite steht unter der Versionsnummer der Link «📖 Anleitung für …» zur passenden Anleitung der Rolle (Eltern, Leiter, Hauptleiter, Admin). Die PDFs liegen in `assets/anleitung/` und zeigen nur erfundene Testdaten. Die Anleitungen werden bei jeder Änderung an der App im selben PR nachgeführt (Stand 2.0.0-rc.21, inkl. Leiterplanung als Excel-Kalender in der Admin- und Hauptleiter-Anleitung). Auf der Login-Seite erscheint kein Link, im persönlichen Kalender-Link der Leiter die Leiter-Anleitung.
 
 ## Installation auf dem Webhosting
 
