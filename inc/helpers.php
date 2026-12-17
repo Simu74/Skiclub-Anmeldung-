@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Release-Version, wird für alle Rollen unten auf jeder Seite angezeigt (Support). */
-const APP_VERSION = '2.0.0-rc.21';
+const APP_VERSION = '2.0.0-rc.22';
 
 const EVENT_TYPES = ['off' => 'Off Snow', 'on' => 'On Snow', 'race' => 'Rennen'];
 const EVENT_STATUS = ['draft' => 'Entwurf', 'open' => 'Freigegeben', 'cancelled' => 'Abgesagt'];
@@ -632,6 +632,43 @@ function wa_link(string $text, string $phone = ''): string
 {
     $p = $phone !== '' ? normalize_phone($phone) : '';
     return 'https://wa.me/' . $p . '?text=' . rawurlencode($text);
+}
+
+/** Gut lesbares Initialpasswort (12 Zeichen, ohne verwechselbare Zeichen wie l/1/o/0), z. B. «k7mp-4xra-9t». */
+function initial_password(): string
+{
+    $abc = 'abcdefghijkmnpqrstuvwxyz23456789';
+    $p = '';
+    for ($i = 0; $i < 10; $i++) {
+        $p .= $abc[random_int(0, strlen($abc) - 1)];
+    }
+    return substr($p, 0, 4) . '-' . substr($p, 4, 4) . '-' . substr($p, 8, 2);
+}
+
+/** Begleittext mit Link, Login, Initialpasswort, Installationshinweis und Anleitung (für WhatsApp/E-Mail). */
+function access_message(array $l, string $pass): string
+{
+    global $config;
+    $first = explode(' ', trim($l['name']))[0];
+    $role = $l['role'] ?? 'leiter';
+    $guide = isset(GUIDE_FILES[$role]) ? $role : 'leiter';
+    $m = "Hallo $first 👋\n"
+        . "Die Planung der JO läuft über unsere App «{$config['site_name']}». Hier dein persönlicher Zugang:\n\n"
+        . "🔗 Link: " . base_url() . "/admin/\n"
+        . "👤 Benutzername: {$l['username']}\n"
+        . "🔑 Passwort: $pass\n"
+        . "(Das Passwort kannst du danach unter Einstellungen selbst ändern. Bitte nicht weitergeben.)\n\n"
+        . "📲 App auf den Home-Bildschirm holen:\n"
+        . "• iPhone: Link in Safari öffnen, einloggen («Angemeldet bleiben» eingeschaltet lassen), dann Teilen › «Zum Home-Bildschirm».\n"
+        . "• Android: Link in Chrome öffnen, einloggen, dann Menü ⋮ › «App installieren» bzw. «Zum Startbildschirm hinzufügen».\n"
+        . "Danach die App immer über das Logo öffnen";
+    $m .= $role === 'leiter'
+        ? " und einmal «Mitteilungen erlauben» tippen, dann erfährst du, wenn du einer Gruppe zugeteilt wirst.\n\n"
+          . "✅ Bitte als Erstes: unter Plan › Mein Kalender die Tage ankreuzen, an denen du diese Saison leiten kannst.\n\n"
+        : ".\n\n";
+    $m .= "📖 Anleitung (PDF): " . base_url() . "/anleitung.php?r=$guide\n\n"
+        . "Bei Fragen melde dich bei mir. Danke!";
+    return $m;
 }
 
 function initial_name(array $kid): string
