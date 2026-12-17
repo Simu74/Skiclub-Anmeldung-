@@ -37,7 +37,7 @@ Einfache Web-App, mit der Eltern ihre Kinder für Trainings und Rennen anmelden 
 **Alle Leiter** können ihren Leiterplan für die ganze Saison drucken oder als PDF speichern (alle Termine, nur eigene Einsätze oder Gesamtplan).
 
 **Admin** (alles, zusätzlich)
-- Team verwalten: Personen hinzufügen, Rollen vergeben, Passwörter zurücksetzen
+- Team verwalten: Personen hinzufügen, Rollen vergeben, Passwörter zurücksetzen, «Zugang senden» (Link, Benutzername und neues Initialpasswort per WhatsApp oder E-Mail, Versand von Hand)
 - Teilnahmestatistik pro Saison und Kategorie mit Export (pro Kind, pro Event, Anwesenheitsliste für J+S)
 - Events endgültig löschen
 
@@ -78,7 +78,7 @@ Damit Erinnerungen und Präsenzlisten pünktlich verschickt werden: als Admin un
 Wird ein Event zum ersten Mal freigegeben, bekommen Eltern (und Leiter) mit eingeschalteten Mitteilungen eine Meldung auf dem Handy; das Logo auf dem Home-Bildschirm zeigt die Zahl der noch nicht beantworteten Events. Eltern schalten es auf der Startseite oder unter «Eltern» mit «Mitteilungen erlauben» ein, Leiter unter «Einstellungen». Auf dem iPhone geht das nur in der App auf dem Home-Bildschirm (ab iOS 16.4). Kostenlos, ohne Zusatzdienst: der Schlüssel wird beim ersten Gebrauch in `data/vapid.json` erzeugt (nie löschen, sonst müssen alle neu einschalten). Braucht PHP mit openssl und curl und HTTPS.
 
 ### Anleitungen (ab 2.0.0-rc.20)
-Unten auf jeder Seite steht unter der Versionsnummer der Link «📖 Anleitung für …» zur passenden Anleitung der Rolle (Eltern, Leiter, Hauptleiter, Admin). Die PDFs liegen in `assets/anleitung/` und zeigen nur erfundene Testdaten. Die Anleitungen werden bei jeder Änderung an der App im selben PR nachgeführt (Stand 2.0.0-rc.21, inkl. Leiterplanung als Excel-Kalender in der Admin- und Hauptleiter-Anleitung). Auf der Login-Seite erscheint kein Link, im persönlichen Kalender-Link der Leiter die Leiter-Anleitung.
+Unten auf jeder Seite steht unter der Versionsnummer der Link «📖 Anleitung für …» zur passenden Anleitung der Rolle (Eltern, Leiter, Hauptleiter, Admin). Die PDFs liegen in `assets/anleitung/` und zeigen nur erfundene Testdaten. Die Anleitungen werden bei jeder Änderung an der App im selben PR nachgeführt (Stand 2.0.0-rc.22, inkl. «Zugang senden» für Leiter in der Admin-Anleitung). Auf der Login-Seite erscheint kein Link, im persönlichen Kalender-Link der Leiter die Leiter-Anleitung.
 
 ## Installation auf dem Webhosting
 
@@ -87,7 +87,7 @@ Voraussetzung: PHP 8.1 oder neuer mit SQLite (bei Hostpoint, cyon, Infomaniak us
 1. Alle Dateien per FTP in einen Ordner des Webhostings hochladen, z.B. auf eine Subdomain `anmeldung.skiklub-xy.ch`.
 2. Prüfen, dass der Ordner `data/` beschreibbar ist (Rechte 750 oder 755). Dort legt die App die Datenbank an.
 3. Im Browser `https://…/admin/` öffnen. Beim ersten Mal erscheint «Admin anlegen». Name, Benutzername und Passwort eingeben.
-4. Unter **Team** die Hauptleiter und Leiter mit ihrer Rolle erfassen, unter **Familien** die Familien mit Kindern. Danach jeder Familie den Link per WhatsApp senden.
+4. Unter **Team** die Hauptleiter und Leiter mit ihrer Rolle erfassen, unter **Familien** die Familien mit Kindern. Danach jeder Familie den Link per WhatsApp senden und unter **Team › Zugang senden** jedem Leiter und Hauptleiter seinen Zugang schicken.
 5. Unter **Events** das erste Training aus einer Vorlage erstellen und freischalten.
 
 HTTPS (SSL-Zertifikat) im Hosting-Panel einschalten, das ist bei den meisten Anbietern gratis.

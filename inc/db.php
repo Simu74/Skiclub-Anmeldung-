@@ -427,6 +427,10 @@ function migrate_v2(PDO $pdo): void
     if (!has_column($pdo, 'leaders', 'kuerzel')) {
         $pdo->exec("ALTER TABLE leaders ADD COLUMN kuerzel TEXT NOT NULL DEFAULT ''");
     }
+    // Zeitpunkt, an dem der Admin den Zugang (Login + Initialpasswort) zuletzt verschickt hat
+    if (!has_column($pdo, 'leaders', 'access_sent_at')) {
+        $pdo->exec('ALTER TABLE leaders ADD COLUMN access_sent_at TEXT');
+    }
     // Abmelde-Anfragen der Leiter in der Sperrfrist
     if (!$pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'leader_requests'")->fetchColumn()) {
         $pdo->exec('CREATE TABLE leader_requests (

@@ -67,6 +67,24 @@ if (is_post()) {
             $pdo->prepare('UPDATE leaders SET pass_hash = ? WHERE id = ?')->execute([password_hash($pass, PASSWORD_DEFAULT), $lid]);
             flash('Passwort zurückgesetzt. Bitte persönlich mitteilen.');
         }
+    } elseif ($isAdmin && $a === 'access' && $lid !== (int)$me['id']) {
+        // Zugang senden: neues Initialpasswort setzen und den fertigen Text in WhatsApp oder im E-Mail öffnen.
+        // Abschicken macht der Admin von Hand (keine API).
+        $st = $pdo->prepare('SELECT * FROM leaders WHERE id = ?');
+        $st->execute([$lid]);
+        $l = $st->fetch();
+        $via = ($_POST['via'] ?? '') === 'mail' ? 'mail' : 'wa';
+        if (!$l || ($via === 'wa' && trim($l['phone']) === '') || ($via === 'mail' && trim($l['email']) === '')) {
+            flash($via === 'wa' ? 'Für WhatsApp fehlt die Handynummer.' : 'Es ist keine E-Mail-Adresse erfasst.');
+            redirect('leaders.php');
+        }
+        $pass = initial_password();
+        $pdo->prepare('UPDATE leaders SET pass_hash = ?, access_sent_at = ? WHERE id = ?')
+            ->execute([password_hash($pass, PASSWORD_DEFAULT), date('Y-m-d H:i:s'), $lid]);
+        $msg = access_message($l, $pass);
+        redirect($via === 'wa'
+            ? wa_link($msg, $l['phone'])
+            : 'mailto:' . rawurlencode($l['email']) . '?subject=' . rawurlencode('Dein Zugang zur JO-App') . '&body=' . rawurlencode($msg));
     } elseif ($isAdmin && $a === 'delete' && $lid !== (int)$me['id']) {
         $pdo->prepare('DELETE FROM leaders WHERE id = ?')->execute([$lid]);
         flash('Person entfernt.');
@@ -110,6 +128,27 @@ layout_head('Team', admin_nav(), settings_home()[0]);
   <?php endforeach ?>
 </div>
 <?php endforeach ?>
+
+<?php if ($isAdmin):
+    $others = array_filter(array_merge($byRole['leiter'], $byRole['hauptleiter'], $byRole['admin']), fn($l) => (int)$l['id'] !== (int)$me['id']);
+    if ($others): ?>
+<div class="card stack" id="zugang">
+  <h3>Zugang senden</h3>
+  <p class="note">Schickt Link, Benutzername, ein <b>neues Initialpasswort</b>, die Schritte zum Installieren der App und die passende Anleitung (PDF). Der Text öffnet sich fertig in WhatsApp (oder im E-Mail), du musst nur noch auf Senden tippen. Achtung: Das bisherige Passwort gilt danach nicht mehr, die Person muss sich neu anmelden.</p>
+  <?php foreach ($others as $l): ?>
+    <div class="row between"><span><b><?= e($l['name']) ?></b> <span class="note">· <?= e(ROLES[$l['role']] ?? $l['role']) ?> · <?= $l['access_sent_at'] ? 'gesendet ' . e(date('d.m.Y', strtotime($l['access_sent_at']))) : 'noch nicht gesendet' ?></span></span>
+      <span class="row tight">
+        <?php if (trim($l['phone']) !== ''): ?><form method="post" target="_blank" data-access-form><?= csrf_field() ?><input type="hidden" name="action" value="access"><input type="hidden" name="via" value="wa"><input type="hidden" name="leader_id" value="<?= (int)$l['id'] ?>"><button class="linkbtn">per WhatsApp</button></form><?php endif ?>
+        <?php if (trim($l['email']) !== ''): ?><form method="post" data-access-form><?= csrf_field() ?><input type="hidden" name="action" value="access"><input type="hidden" name="via" value="mail"><input type="hidden" name="leader_id" value="<?= (int)$l['id'] ?>"><button class="linkbtn">per E-Mail</button></form><?php endif ?>
+        <?php if (trim($l['phone']) === '' && trim($l['email']) === ''): ?><span class="note">Handy oder E-Mail fehlt</span><?php endif ?>
+      </span></div>
+  <?php endforeach ?>
+</div>
+<script>
+// Nach dem Öffnen von WhatsApp die Liste neu laden, damit «gesendet …» erscheint
+document.querySelectorAll('[data-access-form]').forEach(f => f.addEventListener('submit', () => setTimeout(() => location.reload(), 1500)));
+</script>
+<?php endif; endif ?>
 
 <?php if ($byRole['leiter']):
     $cnt = array_column($pdo->query("SELECT leader_id, COUNT(*) AS n FROM leader_dates WHERE date >= date('now', 'localtime') GROUP BY leader_id")->fetchAll(), 'n', 'leader_id'); ?>
